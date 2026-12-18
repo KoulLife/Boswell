@@ -1,0 +1,12 @@
+# Task registration (what the business user types before recording)
+task:
+  name: 자금일보 - 은행 거래내역 정리
+  goal: 매일 오전 경영진에게 계좌별 자금 현황 보고
+  output: 자금일보 엑셀 (입출금, 잔액 시트)
+
+analysis:
+  scenes:
+    change_threshold: 12    # pixel difference (0-255) in the most-changed screen block that counts as a new scene
+    long_dwell_seconds: 120 # scenes longer than this also keep their last frame (end state)
+  questions:
+    max_per_session: 5      # max questions asked right after a recording

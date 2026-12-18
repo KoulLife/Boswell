@@ -1,0 +1,42 @@
+{
+  "_note": "Vision stage done by hand: Claude (in a Claude Code session) answered out/llm/prompt.md by looking at out/keyframes. No API call; no time or cost measured.",
+  "scenes": [
+    {"t": "00:00", "app": "browser", "screen": "가상은행 기업뱅킹 메인", "change": "계좌 2개(운영, 급여) 목록"},
+    {"t": "00:40", "app": "browser", "screen": "조회 > 거래내역 조회", "change": "전체 계좌, 기간 2026-12-17~2026-12-17 입력. 결과 없음"},
+    {"t": "01:30", "app": "browser", "screen": "대출 > 대출 현황", "change": "대출 메뉴로 이동"},
+    {"t": "01:45", "app": "browser", "screen": "조회 > 거래내역 조회", "change": "조회 결과 50건 표시, 엑셀 다운로드 버튼"},
+    {"t": "02:10", "app": "browser", "screen": "거래내역 조회", "change": "다운로드 완료 창: bank_20261217.xlsx (50건)"},
+    {"t": "02:30", "app": "Excel", "screen": "bank_20261217.xlsx / 거래내역", "change": "다운로드한 파일 열림, 50행"},
+    {"t": "03:05", "app": "Excel", "screen": "bank_20261217.xlsx / 거래내역", "change": "상태(F열) 필터 열림: 완료만 체크, 신청중·취소 해제"},
+    {"t": "03:12", "app": "Excel", "screen": "bank_20261217.xlsx / 거래내역", "change": "필터 창 그대로 (마커: 완료 건만 자금일보에 넣음)"},
+    {"t": "03:30", "app": "Excel", "screen": "bank_20261217.xlsx / 거래내역", "change": "필터 적용: 50개 중 42개 레코드"},
+    {"t": "04:30", "app": "Excel", "screen": "bank_20261217.xlsx / 거래내역", "change": "G열 '구분' 추가, 위쪽 11행 입력됨 (매출 입금, 수수료, 거래처 지급, 급여, 카드 결제)"},
+    {"t": "09:49", "app": "Excel", "screen": "bank_20261217.xlsx / 거래내역", "change": "G열 전체 입력 완료. G43 = 가수금"},
+    {"t": "09:50", "app": "Excel", "screen": "report_20261217.xlsx / 입출금", "change": "빈 시트, 머리글만: 일자, 계좌, 구분, 적요, 입금, 출금"},
+    {"t": "10:05", "app": "Excel", "screen": "report_20261217.xlsx / 입출금", "change": "행 채워짐. 일자는 날짜만, 계좌별로 정렬"},
+    {"t": "11:30", "app": "Excel", "screen": "report_20261217.xlsx / 잔액", "change": "계좌별 전일잔액, 입금, 출금, 당일잔액. F2 = C2+D2-E2"},
+    {"t": "12:00", "app": "browser + Excel", "screen": "기업뱅킹 계좌 잔액 조회 | report 잔액 시트", "change": "두 화면을 나란히 띄움. 은행 현재 잔액과 당일잔액이 같음 (285,819,000 / 4,079,000)"},
+    {"t": "13:00", "app": "Excel", "screen": "report_20261217.xlsx / 잔액", "change": "저장 완료: \\\\공유폴더\\재무\\자금일보\\report_20261217.xlsx"}
+  ],
+  "steps": [
+    {"n": 1, "step": "기업뱅킹에서 전체 계좌의 하루치 거래내역을 조회한다", "evidence": ["00:40", "01:45"], "source": "observed"},
+    {"n": 2, "step": "거래내역을 엑셀로 다운로드한다", "evidence": ["02:10"], "source": "observed"},
+    {"n": 3, "step": "상태가 '완료'인 거래만 남긴다", "evidence": ["03:05", "03:12", "03:30"], "source": "confirmed", "rules": ["R6"]},
+    {"n": 4, "step": "거래마다 '구분'을 직접 입력한다 (가장 오래 걸린 단계, 약 5분 20초)", "evidence": ["04:30", "09:49"], "source": "observed", "rules": ["R7", "R8", "R9", "R10", "R11", "R12"]},
+    {"n": 5, "step": "자금일보 '입출금' 시트에 계좌별로 옮긴다", "evidence": ["09:50", "10:05"], "source": "observed", "rules": ["R1", "R2", "R3", "R4", "R5"]},
+    {"n": 6, "step": "'잔액' 시트에서 계좌별 당일잔액을 계산한다", "evidence": ["11:30"], "source": "observed", "rules": ["R13", "R14", "R15", "R16"]},
+    {"n": 7, "step": "당일잔액을 기업뱅킹의 실제 잔액과 대조한다", "evidence": ["12:00"], "source": "observed"},
+    {"n": 8, "step": "공유폴더 재무/자금일보에 날짜 파일명으로 저장한다", "evidence": ["13:00"], "source": "observed"}
+  ],
+  "noise": [
+    {"t": "01:30", "why": "대출 현황에 15초 머문 뒤 거래내역 조회로 돌아감. 다음 단계와 이어지는 데이터가 없음"}
+  ],
+  "questions": [
+    {"at": "12:00", "blocking": true, "text": "은행 잔액과 자금일보 당일잔액이 다르면 어떻게 하시나요?",
+     "options": ["원인을 찾아 자금일보를 고친다", "상사나 담당자에게 보고한다", "은행 잔액에 맞춘다"]},
+    {"at": "00:40", "blocking": true, "text": "조회 기간은 항상 하루(전 영업일)인가요? 월요일에는 주말까지 포함하나요?",
+     "options": ["항상 전날 하루", "전 영업일부터 어제까지 (월요일은 금~일)"]},
+    {"at": "13:00", "blocking": false, "text": "매일 같은 폴더에 report_날짜.xlsx 이름으로 저장하나요?",
+     "options": ["네, 항상 같은 규칙", "그때그때 다름"]}
+  ]
+}
