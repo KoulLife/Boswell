@@ -8,9 +8,9 @@ This document defines Boswell's core concepts and how they relate. Other documen
 
 ```
 Task
- ├─ Recording #1 ─┬─ Raw video
- │                ├─ Event log
- │                └─ Markers
+ ├─ Recording #1 ─┬─ Screen video
+ │                ├─ Markers
+ │                └─ Input/output files
  ├─ Recording #2
  ├─ Recording #3  (replaces #1 → #1 is excluded from the spec)
  ├─ Questions
@@ -34,6 +34,8 @@ We recommend splitting large tasks (writing the whole daily cash report) into sm
 
 A record of one run of a task. **One recording = one case.**
 
+A recording is made of a **screen video + markers + input/output files**. Click positions and keystrokes are not recorded. See [Recorder](02-recorder.md) for details.
+
 - The original is never modified.
 - The same task can be recorded many times. Recording on a different kind of day (e.g. a day with a foreign-currency deposit) brings out exception cases.
 - A bad take is not deleted. It is marked **"Replaced"**, and replaced recordings are not reflected in the spec.
@@ -56,7 +58,7 @@ Rules left as markers are labeled **Confirmed by user** and take priority over A
 Something the AI can't decide from the recordings alone. Questions come up when:
 
 - The reason for an action is unclear: "Why did you skip this row at 03:12?"
-- It's unclear whether something was a mistake or on purpose: "You went back and typed it again. Was that a mistake?"
+- It's unclear whether something was a mistake or on purpose: "You downloaded the transactions twice. Were the date ranges different?"
 - Recordings disagree: "You did A in #1 and B in #2. What decides which one?"
 - A developer asks something the AI can't answer
 
@@ -68,26 +70,27 @@ The result of combining all of a task's recordings, markers, and answers. Its ve
 
 **1. Task spec**
 - Goal, input → output
-- Steps: the meaningful actions in order. Each step points to a moment in the video as evidence.
+- Steps: the work in order, at the level a person would use to explain it. e.g. Download the previous day's transactions from the bank site. Each step points to a moment in the video as evidence.
 - Rules: decision rules, each labeled with its source (Confirmed by user / Inferred by AI).
 - Exceptions and branches: cases that differ between recordings. e.g. When the account is in a foreign currency
 - Open questions
 
 **2. Verification examples**
-- Pairs of real input and real output captured in the recordings
+- Pairs of input files and output files attached to the recordings
 - Developers use them as test cases to verify what they build.
 
 **3. Glossary**
 - Domain terms used in the task. e.g. Suspense receipt: an account that temporarily holds a deposit whose source is unknown
 
-## Raw log and steps
+## Original and steps
 
-Recordings include unnecessary actions such as going back, or typing something wrong and deleting it. Boswell separates two layers.
+Boswell splits a recording into two layers.
 
 | Layer | Content | Editable |
 |---|---|---|
-| **Raw log** | Every click, input, and screen change | No |
-| **Steps** | The meaningful actions, picked out and organized by the AI | Yes |
+| **Original** | Screen video, markers, input/output files | No |
+| **Steps** | The coarse flow the AI pulled out of the video | Yes |
 
-- The AI never silently removes actions that look like mistakes. It flags them: "This looked like a mistake, so I left it out. Is that right?" Deleting something can itself be a decision (e.g. deleting a duplicate transaction).
-- After recording, the business user can skim the step list and remove or merge steps.
+- Steps are not click-level. They're **at the level a person would use to explain the work**. Noise such as going back or typos disappears inside the coarse steps.
+- But actions that look like business decisions are never skipped silently. The AI asks about them. (e.g. a few rows were deleted in Excel → "Why did you delete these rows?")
+- After recording, the business user can skim the step list and rename, merge, or remove steps.
