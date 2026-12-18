@@ -63,8 +63,14 @@ def pick(file_qs: list[dict], screen_qs: list[dict], cap: int, weights: dict):
     for q in unique:
         q["score"], q["why"] = score(q, weights)
         q["options"] = [o for o in q.get("options", []) if o not in ALWAYS] + ALWAYS
+    # a screen question on the same topic as a file question: the file one has real rows behind it
+    file_kinds = {q.get("impact") for q in unique if q["from"] == "file"} - {"data_rule", None}
+    covered = [q for q in unique if q["from"] == "screen" and q.get("impact") in file_kinds]
+    for q in covered:
+        q["why"] += ", 파일 비교 질문과 같은 주제"
+    unique = [q for q in unique if q not in covered]
     unique.sort(key=lambda q: -q["score"])
-    return unique[:cap], unique[cap:]
+    return unique[:cap], unique[cap:] + covered
 
 
 def main():

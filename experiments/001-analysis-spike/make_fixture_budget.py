@@ -7,8 +7,8 @@ All data is made up.
 
 from __future__ import annotations
 
-import json
 import random
+import sys
 from pathlib import Path
 
 import yaml
@@ -16,7 +16,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 
 HERE = Path(__file__).resolve().parent
-FIX = HERE / "fixture_budget"
+FIX = HERE / (sys.argv[1] if len(sys.argv) > 1 else "fixture_budget")
 
 PLACES = {
     "식비": ["편의점 역삼점", "김밥천국 강남점", "동네식당", "카페 모카", "빵집 아침", "마트 장보기"],
@@ -29,30 +29,25 @@ TAXI = (8_000, 18_000, 100)
 GUIDE = """# 가계부 정리 녹화 안내
 
 ## 녹화 전
+- **관련 없는 창은 모두 닫으세요.** (터미널, 메신저, 메일 등) 녹화 화면이 그대로 모델로 갑니다.
 - 이 폴더의 `input/카드내역.xlsx`를 엑셀로 열어 두세요. (가짜 데이터)
-- Windows 캡처 도구(Win+Shift+S → 녹화) 또는 OBS로 화면 전체를 녹화합니다.
+- Windows 캡처 도구(Win+Shift+S → 녹화)로 화면 전체를 녹화합니다.
 
-## 녹화하면서 할 일 (5분 안팎, 평소 하던 대로 해도 됩니다)
-1. 상태가 "취소"인 건은 뺍니다.
-2. 새 파일 `가계부.xlsx`의 "내역" 시트에 날짜, 사용처, 금액을 옮깁니다.
-3. "분류" 열을 만들고 식비 / 교통 / 생활 중 하나를 입력합니다.
-4. "일별" 시트에 날짜별 금액 합계를 만듭니다. (열: 날짜, 합계)
+## 녹화하면서 할 일 (3~5분, 평소 하던 대로)
+1. 상태가 "취소"인 건은 뺍니다. (필터든 삭제든 편한 방법으로)
+2. **새 파일** `가계부.xlsx`를 만들고 "내역" 시트에 날짜, 사용처, 금액을 **복사해서** 붙입니다.
+   - `카드내역.xlsx`는 저장하지 말고 닫으세요. 원본이 바뀌면 비교가 안 됩니다.
+3. "분류" 열을 만들고 식비 / 교통 / 생활 중 하나를 입력합니다. 기준은 마음대로.
+4. "일별" 시트에 날짜별 금액 합계를 만듭니다. (열: 날짜, 합계 / 총합계 행은 넣지 않기)
 5. 중간에 업무와 상관없는 창(웹 검색 등)을 10초쯤 열었다 닫습니다.
-6. 저장합니다.
+6. `가계부.xlsx`를 저장합니다.
 
 ## 녹화 후
-1. 녹화 파일을 이 폴더에 `recording.mp4`로 둡니다.
-2. 만든 `가계부.xlsx`를 `output/`에 둡니다.
-3. 취소 건을 뺀 순간이 영상 몇 초인지 확인해서 `markers.json`에 적습니다.
-   예: 1분 15초면 `[{"t": 75, "type": "rule", "text": "취소 건은 뺌"}]`
-4. 실행 (PowerShell, experiments\\001-analysis-spike 에서):
-   ```
-   $env:FIXTURE = "fixture_budget"
-   python analyze.py
-   python vision.py
-   python questions.py
-   ```
-5. 결과: `out\\fixture_budget\\analysis.md`, `out\\fixture_budget\\questions.md`
+1. 녹화 파일을 이 폴더에 `recording.mp4`라는 이름으로 둡니다.
+2. `가계부.xlsx`를 `output/` 폴더에 둡니다.
+3. 마커: 규칙을 적용한 순간이 영상 몇 초인지 보고 `markers.json`에 적습니다. 한두 개면 충분합니다.
+   예: `[{"t": 75, "type": "rule", "text": "취소 건은 뺌"}]`  (t = 초, 1분 15초면 75)
+4. "돌렸어" 대신 "녹화했어"라고만 말해 주면 실행과 확인은 Claude가 합니다.
 """
 
 
