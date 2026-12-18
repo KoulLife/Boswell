@@ -48,16 +48,20 @@ class Scene:
 
 
 def pick_scenes(video: Path, markers: list[dict], threshold: float, long_dwell: float) -> list[Scene]:
+    # Look at 2 frames a second, small and gray; real recordings are 30fps at full size and won't fit in memory.
     cap = cv2.VideoCapture(str(video))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 2
-    frames: list[tuple[float, np.ndarray, np.ndarray]] = []
+    src_fps = cap.get(cv2.CAP_PROP_FPS) or 2
+    fps = 2
+    step = max(1, round(src_fps / fps))
+    frames: list[tuple[float, np.ndarray]] = []
     i = 0
-    while True:
-        ok, frame = cap.read()
-        if not ok:
-            break
-        small = cv2.cvtColor(cv2.resize(frame, (320, 200)), cv2.COLOR_BGR2GRAY).astype(np.int16)
-        frames.append((i / fps, small, frame))
+    while cap.grab():
+        if i % step == 0:
+            ok, frame = cap.retrieve()
+            if not ok:
+                break
+            small = cv2.cvtColor(cv2.resize(frame, (320, 200)), cv2.COLOR_BGR2GRAY).astype(np.int16)
+            frames.append((i / src_fps, small))
         i += 1
     cap.release()
     if not frames:
@@ -71,7 +75,7 @@ def pick_scenes(video: Path, markers: list[dict], threshold: float, long_dwell: 
 
     picked: dict[int, Scene] = {0: Scene(0.0, reasons=["start"])}
     last = frames[0][1]
-    for idx, (t, small, _) in enumerate(frames[1:], start=1):
+    for idx, (t, small) in enumerate(frames[1:], start=1):
         diff = change(small, last)
         if diff >= threshold:
             picked[idx] = Scene(t, reasons=[f"screen change ({diff:.1f})"])
@@ -90,14 +94,20 @@ def pick_scenes(video: Path, markers: list[dict], threshold: float, long_dwell: 
     kf = OUT / "keyframes"
     kf.mkdir(parents=True, exist_ok=True)
     scenes = []
+    cap = cv2.VideoCapture(str(video))
     for n, idx in enumerate(order):
         sc = picked[idx]
         nxt = frames[order[n + 1]][0] if n + 1 < len(order) else end
         sc.dwell = nxt - sc.t
         name = f"{n:02d}_{mmss(sc.t).replace(':', '')}.png"
-        cv2.imwrite(str(kf / name), frames[idx][2])
+        cap.set(cv2.CAP_PROP_POS_MSEC, sc.t * 1000)
+        ok, full = cap.read()
+        if ok and full.shape[1] > 1600:  # keep images readable but not huge for the model
+            full = cv2.resize(full, (1600, round(full.shape[0] * 1600 / full.shape[1])))
+        cv2.imwrite(str(kf / name), full)
         sc.image = f"keyframes/{name}"
         scenes.append(sc)
+    cap.release()
     return scenes
 
 
