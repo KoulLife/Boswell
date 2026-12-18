@@ -10,3 +10,11 @@ analysis:
     long_dwell_seconds: 120 # scenes longer than this also keep their last frame (end state)
   questions:
     max_per_session: 5      # max questions asked right after a recording
+    priority:               # what a question's answer affects -> base score (higher is asked first)
+      scope: 100            # which data, when, what period: affects every row
+      exception: 60         # what to do when things don't match
+      data_rule: 50         # values or rows in the result
+      data_rule_per_share: 50   # + up to this much by the share of result rows affected
+      output_delivery: 30   # where the result goes, who gets it
+      input_source: 20      # where the input comes from
+      other: 10

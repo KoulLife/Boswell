@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import re
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
@@ -28,7 +29,7 @@ import pandas as pd
 import yaml
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
+from paths import FIX, OUT  # noqa: E402
 
 
 def mmss(t: float) -> str:
@@ -81,9 +82,9 @@ def pick_scenes(video: Path, markers: list[dict], threshold: float, long_dwell: 
     # Long stays usually mean slow manual work: keep the end state too, small changes add up.
     order = sorted(picked) + [len(frames)]
     for a, b in zip(order, order[1:]):
-        end = b - int(fps)  # 1s before the change: frames right at a cut can mix two screens
-        if (b - a) / fps >= long_dwell and end > a:
-            picked.setdefault(end, Scene(frames[end][0])).reasons.append("end of a long stay")
+        last = b - int(fps)  # 1s before the change: frames right at a cut can mix two screens
+        if (b - a) / fps >= long_dwell and last > a:
+            picked.setdefault(last, Scene(frames[last][0])).reasons.append("end of a long stay")
 
     order = sorted(picked)
     kf = OUT / "keyframes"
@@ -162,12 +163,66 @@ def find_filter(src: pd.DataFrame, kept_mask: pd.Series, skip: set[str]):
             continue
         kept, dropped = set(src[col][kept_mask]), set(src[col][~kept_mask])
         if dropped and kept and not kept & dropped and len(kept) <= 3:
-            return col, sorted(kept), sorted(dropped), src[col][~kept_mask].value_counts().to_dict()
+            return {"kind": "value", "col": col, "kept": sorted(kept), "dropped": sorted(dropped),
+                    "counts": src[col][~kept_mask].value_counts().to_dict()}
+    for col in src.columns:  # free text: dropped rows share a word no kept row has
+        if col in skip or src[col].dtype.kind not in "O" or (~kept_mask).sum() == 0:
+            continue
+        text = src[col].fillna("").astype(str)
+        word = common_part(list(text[~kept_mask]), list(text[kept_mask]))
+        if word:
+            return {"kind": "contains", "col": col, "word": word, "examples": sorted(set(text[~kept_mask]))}
+    return None
+
+
+def korean_numbers(text: str) -> set[int]:
+    """Numbers written in a marker: 30,000 / 3만 / 3만원."""
+    found = {int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?!\s*만)", text) if n.replace(",", "").isdigit()}
+    found |= {int(n) * 10_000 for n in re.findall(r"(\d+)\s*만", text)}
+    return found
+
+
+def find_cap(src_vals: pd.Series, out_vals: pd.Series, src_rows: pd.DataFrame):
+    """out = min(in, C) for rows where some column has one value, in as is elsewhere."""
+    changed = src_vals != out_vals
+    if not changed.any() or not (out_vals[changed] < src_vals[changed]).all() or out_vals[changed].nunique() != 1:
+        return None
+    cap = int(out_vals[changed].iloc[0])
+    for col in src_rows.columns:
+        if src_rows[col].dtype.kind != "O" or src_rows[col].nunique() > 10:
+            continue
+        vals = set(src_rows[col][changed])
+        if len(vals) != 1:
+            continue
+        v = vals.pop()
+        group = src_rows[col] == v
+        if (src_vals[group & ~changed] <= cap).all() and not changed[~group].any():
+            return {"cap": cap, "col": col, "value": v, "n": int(changed.sum()), "group_n": int(group.sum())}
     return None
 
 
 def tokens(text: str) -> set[str]:
     return set(str(text).replace("(", " ").replace(")", " ").split())
+
+
+def common_part(texts: list[str], others: list[str]) -> str | None:
+    """A word, or part of one, that every text has and no other text has. Prefers words over numbers."""
+    texts, others = [str(t) for t in texts], [str(o) for o in others]
+    common = set.intersection(*(tokens(t) for t in texts)) if texts else set()
+    cand = [w for w in common if not any(w in o for o in others)]
+    if not cand:
+        for w in sorted({w for t in texts for w in tokens(t)}, key=len, reverse=True):
+            for k in range(len(w), 1, -1):
+                for st in range(0, len(w) - k + 1):
+                    sub = w[st:st + k]
+                    if all(sub in t for t in texts) and not any(sub in o for o in others):
+                        cand.append(sub)
+                        break
+                if cand:
+                    break
+            if cand:
+                break
+    return min(cand, key=lambda w: (any(ch.isdigit() for ch in w), -len(w))) if cand else None
 
 
 def mine_categories(df: pd.DataFrame, cat_col: str, text_col: str, amount_cols: tuple[str, str]):
@@ -184,25 +239,9 @@ def mine_categories(df: pd.DataFrame, cat_col: str, text_col: str, amount_cols: 
             direction = "입금"
         elif wd_col and (rows[wd_col] > 0).all():
             direction = "출금"
-        # 1. a word (or part of a word) every row has and no other row has
-        common = set.intersection(*(tokens(t) for t in texts))
-        cand = [w for w in common if not any(w in str(o) for o in others[text_col])]
-        if not cand:
-            for w in sorted({w for t in texts for w in tokens(t)}, key=len, reverse=True):
-                for k in range(len(w), 1, -1):
-                    for s in range(0, len(w) - k + 1):
-                        sub = w[s:s + k]
-                        if all(sub in t for t in texts) and not any(sub in str(o) for o in others[text_col]):
-                            cand.append(sub)
-                            break
-                    if cand:
-                        break
-                if cand:
-                    break
+        best = common_part(texts, list(others[text_col]))
         uniq = sorted(set(texts))
-        if cand:
-            # prefer words over dates/numbers ("급여" over "12월"), then longer
-            best = min(cand, key=lambda w: (any(ch.isdigit() for ch in w), -len(w)))
+        if best:
             results.append({"category": cat, "n": int(n), "kind": "keyword", "keyword": best,
                             "direction": direction, "examples": uniq[:4]})
         elif len(uniq) <= max(3, n // 3):
@@ -214,7 +253,8 @@ def mine_categories(df: pd.DataFrame, cat_col: str, text_col: str, amount_cols: 
     return results
 
 
-def check_aggregates(agg: pd.DataFrame, detail: pd.DataFrame | None, inputs: dict[str, pd.DataFrame]):
+def check_aggregates(agg: pd.DataFrame, detail: pd.DataFrame | None, inputs: dict[str, pd.DataFrame],
+                     detail_label: str = "상세 시트"):
     """Explain numeric columns of a summary table: sums of the detail table, lookups, formulas."""
     found = []
     key = next((c for c in agg.columns if agg[c].dtype.kind == "O" and agg[c].is_unique), None)
@@ -227,10 +267,12 @@ def check_aggregates(agg: pd.DataFrame, detail: pd.DataFrame | None, inputs: dic
         if detail is not None:
             dkey = next((c for c in detail.columns if set(detail[c]) <= set(keys)), None)
             if dkey:
+                if [int(detail.groupby(dkey).size().get(k, 0)) for k in keys] == target:
+                    found.append({"column": ac, "how": f"{detail_label} 의 {key}별 행 수"})
                 for dc in [c for c in detail.columns if detail[c].dtype.kind in "if"]:
                     s = detail.groupby(dkey)[dc].sum()
                     if [s.get(k, 0) for k in keys] == target:
-                        found.append({"column": ac, "how": f"입출금 시트 '{dc}'의 {key}별 합계"})
+                        found.append({"column": ac, "how": f"{detail_label} '{dc}'의 {key}별 합계"})
         for tname, df in inputs.items():
             ikey = next((c for c in df.columns if set(df[c]) == set(keys)), None)
             if not ikey:
@@ -265,16 +307,18 @@ def compare_files(inputs, outputs, markers):
     rid = iter(f"R{i}" for i in range(1, 100))
     detail_name = None
 
+    # the detail table: the biggest output table that reuses input columns; the others are summaries
+    mapped = {o: map_columns(df, inputs) for o, df in outputs.items()}
+    detail_name = max((o for o in outputs if mapped[o]), key=lambda o: len(outputs[o]), default=None)
     for oname, odf in outputs.items():
-        if len(odf) <= 5:
-            continue  # summary table, handled below
-        mapping = map_columns(odf, inputs)
-        if not mapping:
+        if oname != detail_name:
             continue
+        mapping = mapped[oname]
         src_name = max({m[1] for m in mapping.values()}, key=lambda t: sum(m[1] == t for m in mapping.values()))
         src = inputs[src_name]
         cols = {oc: m for oc, m in mapping.items() if m[1] == src_name}
-        detail_name = oname
+        changed = {oc: m for oc, m in cols.items() if m[0] < 1}  # mostly copied, some values changed
+        cols = {oc: m for oc, m in cols.items() if m[0] == 1}
         for oc, (score, _, ic, how) in cols.items():
             rules.append(Rule(next(rid), f"{oname} '{oc}' ← {src_name} '{ic}'" + (f" ({how})" if how != "as is" else ""),
                               "mapping", "observed", [f"값 일치 {score:.0%}"]))
@@ -284,30 +328,96 @@ def compare_files(inputs, outputs, markers):
             return tuple(norm(row[c]) if h == "as is" else norm(row[c])[:10] for c, h in use)
         out_keys = {tuple(norm(r[oc]) for oc in cols) for _, r in odf.iterrows()}
         use = [(m[2], m[3]) for m in cols.values()]
-        kept_mask = src.apply(lambda r: keyrow(r, use) in out_keys, axis=1)
+        src_keys = src.apply(lambda r: keyrow(r, use), axis=1)
+        kept_mask = src_keys.isin(out_keys)
+        # line up each output row with its input row
+        first = {}
+        for i, k in src_keys.items():
+            first.setdefault(k, i)
+        pos = [first.get(tuple(norm(r[oc]) for oc in cols)) for _, r in odf.iterrows()]
+        aligned = None if None in pos else src.loc[pos].reset_index(drop=True)
         notes.append(f"{src_name} {len(src)}행 → {oname} {len(odf)}행 (빠진 행 {int((~kept_mask).sum())}개)")
         f = find_filter(src, kept_mask, {m[2] for m in cols.values()})
+        n_drop = int((~kept_mask).sum())
         if f:
-            col, kept, dropped, counts = f
-            ev = [f"빠진 {int((~kept_mask).sum())}행의 '{col}': " + ", ".join(f"{k} {v}" for k, v in counts.items()),
-                  f"남은 행은 모두 '{col}' = {', '.join(kept)}"]
+            col = f["col"]
+            if f["kind"] == "value":
+                ev = [f"빠진 {n_drop}행의 '{col}': " + ", ".join(f"{k} {v}" for k, v in f["counts"].items()),
+                      f"남은 행은 모두 '{col}' = {', '.join(f['kept'])}"]
+                text = f"'{col}'이(가) {', '.join(f['kept'])}인 행만 반영한다"
+                words = f["kept"] + f["dropped"]
+                ask = f"'{col}'이(가) {', '.join(f['dropped'])}인 행을 빼셨는데, 이유가 뭔가요?"
+                opts = [f"'{', '.join(f['kept'])}'인 건만 넣는다", "이번만 예외였다"]
+            else:
+                ev = [f"빠진 {n_drop}행의 '{col}': " + ", ".join(f["examples"]), f"남은 행의 '{col}'에는 \"{f['word']}\"이(가) 없음"]
+                text = f"'{col}'에 \"{f['word']}\"이(가) 들어간 행은 뺀다"
+                words = [f["word"]]
+                ask = f"'{col}'에 \"{f['word']}\"이(가) 들어간 {n_drop}행({', '.join(f['examples'])})을 빼셨는데, 이유가 뭔가요?"
+                opts = [f"'{f['word']}'이(가) 들어간 건은 항상 뺀다", "이번만 예외였다"]
             src_tag, q = "inferred", None
-            hit = [m for m in markers if any(k in m["text"] for k in kept)]
+            hit = [m for m in markers if any(w in m["text"] for w in words)]
             if hit:
                 src_tag = "confirmed"
                 ev.append(f"마커 {mmss(hit[0]['t'])}: \"{hit[0]['text']}\"")
             else:
-                q = {"blocking": True, "at": None,
-                     "text": f"'{col}'이(가) {', '.join(dropped)}인 행을 빼셨는데, 이유가 뭔가요?",
-                     "options": [f"'{', '.join(kept)}'인 건만 넣는다", "이번만 예외였다"]}
-            rules.append(Rule(next(rid), f"'{col}'이(가) {', '.join(kept)}인 행만 반영한다", "filter", src_tag, ev, q))
+                q = {"blocking": True, "at": None, "impact": "data_rule", "rows": n_drop, "out_rows": len(odf),
+                     "text": ask, "options": opts}
+            rules.append(Rule(next(rid), text, "filter", src_tag, ev, q))
+
+        explained = set(cols)
+        # partly changed columns: a cap (min(value, C)) for one group of rows?
+        for oc, (score, _, ic, how) in changed.items():
+            if aligned is None:
+                continue
+            explained.add(oc)
+            cap = find_cap(aligned[ic].map(norm), odf[oc].map(norm), aligned)
+            if cap:
+                hit = [m for m in markers if cap["cap"] in korean_numbers(m["text"])]
+                ev = [f"'{cap['col']}' = {cap['value']}인 {cap['group_n']}행 중 {cap['n']}행이 {cap['cap']:,}로 줄어듦, 나머지는 그대로"]
+                if hit:
+                    ev.append(f"마커 {mmss(hit[0]['t'])}: \"{hit[0]['text']}\"")
+                rules.append(Rule(next(rid), f"'{oc}' = '{cap['col']}'이(가) {cap['value']}이면 min('{ic}', {cap['cap']:,}), 아니면 '{ic}' 그대로",
+                                  "transform", "confirmed" if hit else "observed", ev))
+            else:
+                diff = int((aligned[ic].map(norm) != odf[oc].map(norm)).sum())
+                rules.append(Rule(next(rid), f"'{oc}'은(는) 대부분 '{ic}'와 같지만 {diff}행은 다름", "transform", "inferred",
+                                  [f"값 일치 {score:.0%}"],
+                                  {"blocking": True, "at": None, "impact": "data_rule", "rows": diff, "out_rows": len(odf),
+                                   "text": f"'{oc}'이(가) '{ic}'와 다른 {diff}행이 있어요. 어떤 기준으로 바꾸셨나요?",
+                                   "options": ["정해진 계산식이 있다", "건별로 판단했다"]}))
+
+        # columns looked up through another input file (a code table)
+        for oc in odf.columns:
+            if oc in explained or aligned is None or odf[oc].dtype.kind != "O":
+                continue
+            target = list(odf[oc].map(norm))
+            for tname, tdf in inputs.items():
+                if tname == src_name:
+                    continue
+                for k in tdf.columns:
+                    if not tdf[k].is_unique:
+                        continue
+                    for v in [c for c in tdf.columns if c != k]:
+                        look = dict(zip(tdf[k].map(norm), tdf[v].map(norm)))
+                        for sc in aligned.columns:
+                            if [look.get(x) for x in aligned[sc].map(norm)] == target:
+                                rules.append(Rule(next(rid), f"'{oc}' = {tname} 에서 '{sc}'로 찾은 '{v}'", "lookup_join", "observed",
+                                                  [f"{len(odf)}행 모두 일치"]))
+                                explained.add(oc)
+                                break
+                        if oc in explained:
+                            break
+                    if oc in explained:
+                        break
+                if oc in explained:
+                    break
 
         # output columns that don't come from the input -> derived categories
         text_col = next((oc for oc in cols if odf[oc].dtype.kind == "O" and odf[oc].nunique() > 10), None)
         dep = next((oc for oc in odf.columns if "입금" in str(oc)), None)
         wd = next((oc for oc in odf.columns if "출금" in str(oc)), None)
         for oc in odf.columns:
-            if oc in mapping or odf[oc].dtype.kind != "O" or not 1 < odf[oc].nunique() <= 10 or not text_col:
+            if oc in mapping or oc in explained or odf[oc].dtype.kind != "O" or not 1 < odf[oc].nunique() <= 10 or not text_col:
                 continue
             for c in mine_categories(odf, oc, text_col, (dep, wd)):
                 d = f" ({c['direction']})" if c["direction"] else ""
@@ -317,21 +427,24 @@ def compare_files(inputs, outputs, markers):
                 elif c["kind"] == "list":
                     rules.append(Rule(next(rid), f"'{text_col}'가 [{', '.join(c['values'])}] 중 하나면 '{oc}' = {c['category']}{d}",
                                       "lookup", "inferred", [f"{c['n']}행, 서로 다른 값 {len(c['values'])}개"],
-                                      {"blocking": True, "at": None,
+                                      {"blocking": True, "at": None, "impact": "data_rule",
+                                       "rows": c["n"], "out_rows": len(odf),
+                                       "group": "lookup", "category": c["category"], "values": c["values"],
                                        "text": f"'{c['category']}'로 분류한 {', '.join(c['values'])}은(는) 정해진 목록이 있나요?",
                                        "options": ["정해진 목록이 있다 (파일로 첨부)", "이번에 나온 것만 해당", "목록은 없고 그때그때 판단한다"]}))
                 else:
                     rules.append(Rule(next(rid), f"위 분류에 해당하지 않는 {c['direction'] or '거래'}은(는) '{oc}' = {c['category']}",
                                       "classify", "inferred", [f"{c['n']}행, 공통점 없음: " + ", ".join(c["examples"])],
-                                      {"blocking": True, "at": None,
+                                      {"blocking": True, "at": None, "impact": "data_rule",
+                                       "rows": c["n"], "out_rows": len(odf),
                                        "text": f"{', '.join(c['examples'][:4])} 같은 {c['direction'] or '거래'}을 '{c['category']}'(으)로 분류하셨어요. 기준이 뭔가요?",
                                        "options": [f"다른 분류에 해당하지 않는 {c['direction'] or '거래'}은 모두 {c['category']}",
                                                    "입금자를 확인할 수 없으면 " + c["category"]]}))
 
     for oname, odf in outputs.items():
-        if oname == detail_name or len(odf) > 5:
+        if oname == detail_name:
             continue
-        key, found = check_aggregates(odf, outputs.get(detail_name), inputs)
+        key, found = check_aggregates(odf, outputs.get(detail_name), inputs, detail_name.split("/")[-1] + " 시트" if detail_name else "상세 시트")
         for f in found:
             rules.append(Rule(next(rid), f"{oname} '{f['column']}' = {f['how']}", "formula", "observed",
                               ["모든 행에서 계산이 정확히 일치"]))
@@ -340,12 +453,9 @@ def compare_files(inputs, outputs, markers):
 
 # ------------------------------------------------------------------ ⑤ questions
 
-def pick_questions(rules: list[Rule], cap: int):
-    qs = [(r, r.question) for r in rules if r.question]
-    qs.sort(key=lambda x: (not x[1]["blocking"],))
-    asked, later = qs[:cap], qs[cap:]
-    return [{"rule": r.id, **q, "options": q["options"] + ["모르겠어요 / 다른 사람 확인 필요", "직접 입력"]} for r, q in asked], \
-           [{"rule": r.id, **q} for r, q in later]
+def file_questions(rules: list[Rule]) -> list[dict]:
+    """Question candidates from file comparison. Ranking and the cap happen in questions.py."""
+    return [{"rule": r.id, "from": "file", **r.question} for r in rules if r.question]
 
 
 # ------------------------------------------------------------------ ② prompt package for the vision stage
@@ -391,28 +501,37 @@ PROMPT = """# Boswell 장면 관찰 요청
 {{"scenes":[{{"t":"mm:ss","app":"","screen":"","change":""}}],
  "steps":[{{"n":1,"step":"","evidence":["mm:ss"],"source":"observed"}}],
  "noise":[{{"t":"mm:ss","why":""}}],
- "questions":[{{"at":"mm:ss","text":"","options":[""],"blocking":true}}]}}
+ "questions":[{{"at":"mm:ss","text":"","options":[""],"impact":"scope"}}]}}
+
+impact (질문의 답이 무엇에 영향을 주나, 하나만 고른다):
+- "scope": 어떤 데이터를 언제, 어느 범위로 다루나 (주기, 기간, 대상)
+- "data_rule": 결과 데이터의 값이나 행이 달라짐 (분류, 필터, 계산)
+- "exception": 예상과 다를 때 어떻게 하나 (불일치, 오류, 누락)
+- "output_delivery": 결과를 어디에 두고 누구에게 넘기나
+- "input_source": 입력을 어디서 가져오나
+- "other": 그 밖
 """
 
 
 def main():
-    fix = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "fixture"
+    fix = FIX
     cfg = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "llm").mkdir(parents=True)
 
     markers = json.loads((fix / "markers.json").read_text(encoding="utf-8"))
-    task = cfg["task"]
+    task_file = fix / "task.yaml"
+    task = yaml.safe_load(task_file.read_text(encoding="utf-8")) if task_file.exists() else cfg["task"]
 
     sc_cfg = cfg["analysis"]["scenes"]
     scenes = pick_scenes(fix / "recording.mp4", markers, sc_cfg["change_threshold"], sc_cfg["long_dwell_seconds"])
     inputs, outputs = load_tables(fix / "input"), load_tables(fix / "output")
     rules, notes = compare_files(inputs, outputs, markers)
-    asked, later = pick_questions(rules, cfg["analysis"]["questions"]["max_per_session"])
+    candidates = file_questions(rules)
 
     result = {"task": task, "scenes": [asdict(s) for s in scenes], "file_notes": notes,
-              "rules": [asdict(r) for r in rules], "questions": asked, "deferred_questions": later}
+              "rules": [asdict(r) for r in rules], "question_candidates": candidates}
     (OUT / "analysis.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
     label = {"confirmed": "확인됨", "observed": "관찰됨", "inferred": "추론됨"}
@@ -422,12 +541,9 @@ def main():
     md += ["", "## ③ 파일 비교", ""] + [f"- {n}" for n in notes]
     md += ["", "## ④ 규칙", "", "| ID | 규칙 | 출처 | 근거 |", "|---|---|---|---|"]
     md += [f"| {r.id} | {r.text} | {label[r.source]} | {' / '.join(r.evidence)} |" for r in rules]
-    md += ["", f"## ⑤ 녹화 직후 질문 ({len(asked)}개, 상한 {cfg['analysis']['questions']['max_per_session']})", ""]
-    for i, q in enumerate(asked, 1):
-        md += [f"**Q{i}** ({'막는 질문' if q['blocking'] else '보충'}, {q['rule']}) {q['text']}", ""]
-        md += [f"- ○ {o}" for o in q["options"]] + [""]
-    if later:
-        md += ["### 상한 때문에 미룬 질문", ""] + [f"- ({q['rule']}) {q['text']}" for q in later]
+    md += ["", f"## ⑤ 질문 후보: 파일 비교 ({len(candidates)}개)", "",
+           "순위와 상한은 화면 질문과 합친 뒤 questions.py에서 정한다.", ""]
+    md += [f"- ({q['rule']}, {q['rows']}행) {q['text']}" for q in candidates]
     (OUT / "analysis.md").write_text("\n".join(md), encoding="utf-8")
 
     (OUT / "llm" / "prompt.md").write_text(PROMPT.format(
@@ -437,7 +553,7 @@ def main():
                          + (f" — 마커: {', '.join(x[8:] for x in s.reasons if x.startswith('marker'))}" if any(x.startswith('marker') for x in s.reasons) else "")
                          for s in scenes)), encoding="utf-8")
 
-    print(f"scenes {len(scenes)} | rules {len(rules)} | questions {len(asked)} (+{len(later)} deferred)")
+    print(f"scenes {len(scenes)} | rules {len(rules)} | question candidates {len(candidates)}")
     print(f"report: {OUT / 'analysis.md'}")
 
 
