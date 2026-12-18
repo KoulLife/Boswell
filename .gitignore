@@ -3,6 +3,12 @@
 .env.*
 !.env.example
 
+# Editor backup and swap files (they can hold copies of secrets)
+*~
+*.un~
+*.swp
+*.swo
+
 # Python
 __pycache__/
 *.pyc
