@@ -21,6 +21,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from verify import summary, verify
+
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
 load_dotenv(HERE.parents[1] / ".env")
@@ -73,14 +75,16 @@ def main():
     text = r.choices[0].message.content or ""
     usage = r.usage.model_dump() if r.usage else {}
 
+    parsed = parse_json(text)
+    scenes = json.loads((OUT / "analysis.json").read_text(encoding="utf-8"))["scenes"]
+    checked = verify(parsed, scenes)
     result = {"model": model, "seconds": round(secs, 1), "images": len(images), "usage": usage,
-              "parsed": parse_json(text), "raw": text}
+              "verified": checked, "parsed": parsed, "raw": text}
     (OUT / "llm" / "response.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    p = result["parsed"] or {}
+    sys.stdout.reconfigure(encoding="utf-8")
     print(f"{model}: {secs:.1f}s, {len(images)} images, tokens {usage.get('prompt_tokens')} in / {usage.get('completion_tokens')} out")
-    print(f"steps {len(p.get('steps', []))} | noise {len(p.get('noise', []))} | questions {len(p.get('questions', []))}"
-          + ("" if result["parsed"] else "  (could not parse JSON, see raw)"))
+    print(summary(checked) if parsed else "could not parse JSON, see raw")
     print(f"saved: {OUT / 'llm' / 'response.json'}")
 
 

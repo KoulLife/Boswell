@@ -81,9 +81,9 @@ def pick_scenes(video: Path, markers: list[dict], threshold: float, long_dwell: 
     # Long stays usually mean slow manual work: keep the end state too, small changes add up.
     order = sorted(picked) + [len(frames)]
     for a, b in zip(order, order[1:]):
-        end = b - int(fps)  # 1s before the change: frames right at a cut can mix two screens
-        if (b - a) / fps >= long_dwell and end > a:
-            picked.setdefault(end, Scene(frames[end][0])).reasons.append("end of a long stay")
+        last = b - int(fps)  # 1s before the change: frames right at a cut can mix two screens
+        if (b - a) / fps >= long_dwell and last > a:
+            picked.setdefault(last, Scene(frames[last][0])).reasons.append("end of a long stay")
 
     order = sorted(picked)
     kf = OUT / "keyframes"
