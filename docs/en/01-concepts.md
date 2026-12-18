@@ -51,7 +51,7 @@ A **text note** the business user leaves at a specific moment by pressing a hotk
 | **Ignore** | An action that isn't part of the work | A screen opened just to check something |
 | **Question** | Something the user isn't sure about either | Ask the team lead about on-hold items |
 
-Rules left as markers are labeled **Confirmed by user** and take priority over AI guesses.
+Rules left as markers get the source **Confirmed** and take priority over AI guesses.
 
 ## Question
 
@@ -62,7 +62,19 @@ Something the AI can't decide from the recordings alone. Questions come up when:
 - Recordings disagree: "You did A in #1 and B in #2. What decides which one?"
 - A developer asks something the AI can't answer
 
+Most questions are asked **right after recording**, on the spot, with a picture of the scene and answers suggested by the AI. Only things that change the automation's result are asked, and the number asked at once is capped. See [Analysis and Questions](03-analysis.md) for details.
+
 When the business user answers, the answer goes into the spec and stays there as evidence.
+
+## Source
+
+Everything in a spec carries a source.
+
+| Source | Meaning |
+|---|---|
+| **Confirmed** | The user said it directly, in a marker or an answer |
+| **Observed** | It appears as fact in the video or files |
+| **Inferred** | The AI's guess. A hypothesis until confirmed, and a question candidate |
 
 ## Spec
 
@@ -71,7 +83,7 @@ The result of combining all of a task's recordings, markers, and answers. Its ve
 **1. Task spec**
 - Goal, input → output
 - Steps: the work in order, at the level a person would use to explain it. e.g. Download the previous day's transactions from the bank site. Each step points to a moment in the video as evidence.
-- Rules: decision rules, each labeled with its source (Confirmed by user / Inferred by AI).
+- Rules: decision rules, each labeled with its source (Confirmed / Observed / Inferred).
 - Exceptions and branches: cases that differ between recordings. e.g. When the account is in a foreign currency
 - Open questions
 

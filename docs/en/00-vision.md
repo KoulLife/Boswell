@@ -59,7 +59,7 @@ The task spec works as the spec in SDD (spec-driven development), so it can be h
 1. **Not 100%, but much easier.** The AI organizes 80%, and people confirm the remaining 20%.
 2. **The original is immutable. The interpretation is editable.** Raw recordings are never modified. Only the AI's interpretation (steps, rules) is edited.
 3. **Every answer has evidence.** The AI's explanations always point to a specific moment in a recording, or to a note or answer from the business user.
-4. **What people say outranks what the AI guesses.** Rules written by the business user are labeled "Confirmed by user" and weigh more.
+4. **What people say outranks what the AI guesses.** Rules written by the business user are labeled "Confirmed" and outrank what was "Observed" in the video or files and what the AI "Inferred".
 5. **When unsure, ask.** The AI doesn't fill gaps with guesses. It leaves them as questions.
 6. **Users control their data.** Self-hosting, model choice, and masking are supported from the start.
 7. **Understanding, not replay.** Boswell is not an RPA tool that copies clicks. It records the flow, the meaning, and input → output.
@@ -95,8 +95,9 @@ Work screens show sensitive information as-is: account numbers, balances, busine
 | 2026-12-18 | Rules during recording are captured as text markers | Without voice, the "why" comes from markers and follow-up questions |
 | 2026-12-18 | Support self-hosting, model choice (LiteLLM, etc.), optional masking | Work screens contain sensitive information |
 | 2026-12-18 | Recording = video + markers + input/output files, web recorder only | The goal is understanding, not replay. Details in [Recorder](02-recorder.md) |
+| 2026-12-18 | Ask right after recording, with a picture, only true unknowns | Memory is fresh and it all happens in one sitting. Details in [Analysis and Questions](03-analysis.md) |
 
 ## Open questions
 
-- How does the AI reach the business user with questions? (Boswell UI, messenger notifications, etc.)
+- Through which channel do developers' later questions reach the business user? (Boswell UI, messenger notifications, etc.)
 - What file format is the task spec? (Markdown + structured data, etc.)
