@@ -48,16 +48,20 @@ class Scene:
 
 
 def pick_scenes(video: Path, markers: list[dict], threshold: float, long_dwell: float) -> list[Scene]:
+    # Look at 2 frames a second, small and gray; real recordings are 30fps at full size and won't fit in memory.
     cap = cv2.VideoCapture(str(video))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 2
-    frames: list[tuple[float, np.ndarray, np.ndarray]] = []
+    src_fps = cap.get(cv2.CAP_PROP_FPS) or 2
+    fps = 2
+    step = max(1, round(src_fps / fps))
+    frames: list[tuple[float, np.ndarray]] = []
     i = 0
-    while True:
-        ok, frame = cap.read()
-        if not ok:
-            break
-        small = cv2.cvtColor(cv2.resize(frame, (320, 200)), cv2.COLOR_BGR2GRAY).astype(np.int16)
-        frames.append((i / fps, small, frame))
+    while cap.grab():
+        if i % step == 0:
+            ok, frame = cap.retrieve()
+            if not ok:
+                break
+            small = cv2.cvtColor(cv2.resize(frame, (320, 200)), cv2.COLOR_BGR2GRAY).astype(np.int16)
+            frames.append((i / src_fps, small))
         i += 1
     cap.release()
     if not frames:
@@ -71,9 +75,12 @@ def pick_scenes(video: Path, markers: list[dict], threshold: float, long_dwell: 
 
     picked: dict[int, Scene] = {0: Scene(0.0, reasons=["start"])}
     last = frames[0][1]
-    for idx, (t, small, _) in enumerate(frames[1:], start=1):
+    for idx, (t, small) in enumerate(frames[1:], start=1):
         diff = change(small, last)
         if diff >= threshold:
+            prev = max(picked)
+            if prev and idx - prev <= fps and all(r.startswith("screen change") for r in picked[prev].reasons):
+                del picked[prev]  # still moving (window animation): keep only the settled frame
             picked[idx] = Scene(t, reasons=[f"screen change ({diff:.1f})"])
             last = small
     for m in markers:
@@ -83,21 +90,32 @@ def pick_scenes(video: Path, markers: list[dict], threshold: float, long_dwell: 
     order = sorted(picked) + [len(frames)]
     for a, b in zip(order, order[1:]):
         last = b - int(fps)  # 1s before the change: frames right at a cut can mix two screens
-        if (b - a) / fps >= long_dwell and last > a:
+        if last <= a:
+            continue
+        if (b - a) / fps >= long_dwell:
             picked.setdefault(last, Scene(frames[last][0])).reasons.append("end of a long stay")
+        elif (b - a) / fps >= 10 and change(frames[a][1], frames[last][1]) >= threshold / 2:
+            # typing into cells is too small to count as a change, but it adds up over a stay
+            picked.setdefault(last, Scene(frames[last][0])).reasons.append("end of a stay (changed gradually)")
 
     order = sorted(picked)
     kf = OUT / "keyframes"
     kf.mkdir(parents=True, exist_ok=True)
     scenes = []
+    cap = cv2.VideoCapture(str(video))
     for n, idx in enumerate(order):
         sc = picked[idx]
         nxt = frames[order[n + 1]][0] if n + 1 < len(order) else end
         sc.dwell = nxt - sc.t
         name = f"{n:02d}_{mmss(sc.t).replace(':', '')}.png"
-        cv2.imwrite(str(kf / name), frames[idx][2])
+        cap.set(cv2.CAP_PROP_POS_MSEC, sc.t * 1000)
+        ok, full = cap.read()
+        if ok and full.shape[1] > 1600:  # keep images readable but not huge for the model
+            full = cv2.resize(full, (1600, round(full.shape[0] * 1600 / full.shape[1])))
+        cv2.imwrite(str(kf / name), full)
         sc.image = f"keyframes/{name}"
         scenes.append(sc)
+    cap.release()
     return scenes
 
 
@@ -310,6 +328,30 @@ def compare_files(inputs, outputs, markers):
     # the detail table: the biggest output table that reuses input columns; the others are summaries
     mapped = {o: map_columns(df, inputs) for o, df in outputs.items()}
     detail_name = max((o for o in outputs if mapped[o]), key=lambda o: len(outputs[o]), default=None)
+    # rows appended to a table that is otherwise kept as is (same columns, every input row still there)
+    appended = set()
+    for oname, odf in outputs.items():
+        for iname, idf in inputs.items():
+            if list(idf.columns) != list(odf.columns) or len(odf) <= len(idf):
+                continue
+            key = lambda r: tuple(norm(r[c]) for c in idf.columns)
+            in_keys = [key(r) for _, r in idf.iterrows()]
+            out_keys = [key(r) for _, r in odf.iterrows()]
+            if not set(in_keys) <= set(out_keys):
+                continue
+            new_rows = [k for k in out_keys if k not in set(in_keys)]
+            appended.add(oname)
+            notes.append(f"{iname} {len(idf)}행 → {oname} {len(odf)}행 (기존 행 그대로, 새 행 {len(new_rows)}개)")
+            shown = [", ".join(str(v) for v in k) for k in new_rows[:5]]
+            rules.append(Rule(next(rid), f"{oname}: 기존 {len(idf)}행은 그대로 두고 새 행 {len(new_rows)}개를 추가한다", "append", "observed",
+                              ["새 행: " + " / ".join(shown)],
+                              {"blocking": True, "at": None, "impact": "input_source", "rows": len(new_rows), "out_rows": len(odf),
+                               "text": f"새로 적은 {len(new_rows)}건({shown[0]} 등)은 어디서 보고 옮기셨나요?",
+                               "options": ["카드사 앱이나 문자", "영수증", "기억해서 직접 적음"]}))
+            break
+    if detail_name in appended:
+        detail_name = None
+
     for oname, odf in outputs.items():
         if oname != detail_name:
             continue
