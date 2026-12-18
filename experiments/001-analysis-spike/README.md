@@ -9,7 +9,8 @@ python make_fixture.py   # fake bank files + a 13-minute fake screen recording (
 python analyze.py        # key scenes, file comparison, rules, questions -> out/analysis.md
 python vision.py         # vision stage on a real model -> out/llm/response.json (needs .env, see .env.example)
                          # then checks the answer against the real scenes (verify.py) and drops what doesn't hold
-python test_verify.py    # tests for the checker
+python questions.py      # merge file + screen questions, rank by impact, apply the cap -> out/questions.md
+python test_verify.py && python test_questions.py
 ```
 
 - `config.yaml`: task registration, scene detection, question cap

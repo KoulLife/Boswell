@@ -297,7 +297,8 @@ def compare_files(inputs, outputs, markers):
                 src_tag = "confirmed"
                 ev.append(f"마커 {mmss(hit[0]['t'])}: \"{hit[0]['text']}\"")
             else:
-                q = {"blocking": True, "at": None,
+                q = {"blocking": True, "at": None, "impact": "data_rule",
+                     "rows": int((~kept_mask).sum()), "out_rows": len(odf),
                      "text": f"'{col}'이(가) {', '.join(dropped)}인 행을 빼셨는데, 이유가 뭔가요?",
                      "options": [f"'{', '.join(kept)}'인 건만 넣는다", "이번만 예외였다"]}
             rules.append(Rule(next(rid), f"'{col}'이(가) {', '.join(kept)}인 행만 반영한다", "filter", src_tag, ev, q))
@@ -317,13 +318,16 @@ def compare_files(inputs, outputs, markers):
                 elif c["kind"] == "list":
                     rules.append(Rule(next(rid), f"'{text_col}'가 [{', '.join(c['values'])}] 중 하나면 '{oc}' = {c['category']}{d}",
                                       "lookup", "inferred", [f"{c['n']}행, 서로 다른 값 {len(c['values'])}개"],
-                                      {"blocking": True, "at": None,
+                                      {"blocking": True, "at": None, "impact": "data_rule",
+                                       "rows": c["n"], "out_rows": len(odf),
+                                       "group": "lookup", "category": c["category"], "values": c["values"],
                                        "text": f"'{c['category']}'로 분류한 {', '.join(c['values'])}은(는) 정해진 목록이 있나요?",
                                        "options": ["정해진 목록이 있다 (파일로 첨부)", "이번에 나온 것만 해당", "목록은 없고 그때그때 판단한다"]}))
                 else:
                     rules.append(Rule(next(rid), f"위 분류에 해당하지 않는 {c['direction'] or '거래'}은(는) '{oc}' = {c['category']}",
                                       "classify", "inferred", [f"{c['n']}행, 공통점 없음: " + ", ".join(c["examples"])],
-                                      {"blocking": True, "at": None,
+                                      {"blocking": True, "at": None, "impact": "data_rule",
+                                       "rows": c["n"], "out_rows": len(odf),
                                        "text": f"{', '.join(c['examples'][:4])} 같은 {c['direction'] or '거래'}을 '{c['category']}'(으)로 분류하셨어요. 기준이 뭔가요?",
                                        "options": [f"다른 분류에 해당하지 않는 {c['direction'] or '거래'}은 모두 {c['category']}",
                                                    "입금자를 확인할 수 없으면 " + c["category"]]}))
@@ -340,12 +344,9 @@ def compare_files(inputs, outputs, markers):
 
 # ------------------------------------------------------------------ ⑤ questions
 
-def pick_questions(rules: list[Rule], cap: int):
-    qs = [(r, r.question) for r in rules if r.question]
-    qs.sort(key=lambda x: (not x[1]["blocking"],))
-    asked, later = qs[:cap], qs[cap:]
-    return [{"rule": r.id, **q, "options": q["options"] + ["모르겠어요 / 다른 사람 확인 필요", "직접 입력"]} for r, q in asked], \
-           [{"rule": r.id, **q} for r, q in later]
+def file_questions(rules: list[Rule]) -> list[dict]:
+    """Question candidates from file comparison. Ranking and the cap happen in questions.py."""
+    return [{"rule": r.id, "from": "file", **r.question} for r in rules if r.question]
 
 
 # ------------------------------------------------------------------ ② prompt package for the vision stage
@@ -391,7 +392,15 @@ PROMPT = """# Boswell 장면 관찰 요청
 {{"scenes":[{{"t":"mm:ss","app":"","screen":"","change":""}}],
  "steps":[{{"n":1,"step":"","evidence":["mm:ss"],"source":"observed"}}],
  "noise":[{{"t":"mm:ss","why":""}}],
- "questions":[{{"at":"mm:ss","text":"","options":[""],"blocking":true}}]}}
+ "questions":[{{"at":"mm:ss","text":"","options":[""],"impact":"scope"}}]}}
+
+impact (질문의 답이 무엇에 영향을 주나, 하나만 고른다):
+- "scope": 어떤 데이터를 언제, 어느 범위로 다루나 (주기, 기간, 대상)
+- "data_rule": 결과 데이터의 값이나 행이 달라짐 (분류, 필터, 계산)
+- "exception": 예상과 다를 때 어떻게 하나 (불일치, 오류, 누락)
+- "output_delivery": 결과를 어디에 두고 누구에게 넘기나
+- "input_source": 입력을 어디서 가져오나
+- "other": 그 밖
 """
 
 
@@ -409,10 +418,10 @@ def main():
     scenes = pick_scenes(fix / "recording.mp4", markers, sc_cfg["change_threshold"], sc_cfg["long_dwell_seconds"])
     inputs, outputs = load_tables(fix / "input"), load_tables(fix / "output")
     rules, notes = compare_files(inputs, outputs, markers)
-    asked, later = pick_questions(rules, cfg["analysis"]["questions"]["max_per_session"])
+    candidates = file_questions(rules)
 
     result = {"task": task, "scenes": [asdict(s) for s in scenes], "file_notes": notes,
-              "rules": [asdict(r) for r in rules], "questions": asked, "deferred_questions": later}
+              "rules": [asdict(r) for r in rules], "question_candidates": candidates}
     (OUT / "analysis.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
     label = {"confirmed": "확인됨", "observed": "관찰됨", "inferred": "추론됨"}
@@ -422,12 +431,9 @@ def main():
     md += ["", "## ③ 파일 비교", ""] + [f"- {n}" for n in notes]
     md += ["", "## ④ 규칙", "", "| ID | 규칙 | 출처 | 근거 |", "|---|---|---|---|"]
     md += [f"| {r.id} | {r.text} | {label[r.source]} | {' / '.join(r.evidence)} |" for r in rules]
-    md += ["", f"## ⑤ 녹화 직후 질문 ({len(asked)}개, 상한 {cfg['analysis']['questions']['max_per_session']})", ""]
-    for i, q in enumerate(asked, 1):
-        md += [f"**Q{i}** ({'막는 질문' if q['blocking'] else '보충'}, {q['rule']}) {q['text']}", ""]
-        md += [f"- ○ {o}" for o in q["options"]] + [""]
-    if later:
-        md += ["### 상한 때문에 미룬 질문", ""] + [f"- ({q['rule']}) {q['text']}" for q in later]
+    md += ["", f"## ⑤ 질문 후보: 파일 비교 ({len(candidates)}개)", "",
+           "순위와 상한은 화면 질문과 합친 뒤 questions.py에서 정한다.", ""]
+    md += [f"- ({q['rule']}, {q['rows']}행) {q['text']}" for q in candidates]
     (OUT / "analysis.md").write_text("\n".join(md), encoding="utf-8")
 
     (OUT / "llm" / "prompt.md").write_text(PROMPT.format(
@@ -437,7 +443,7 @@ def main():
                          + (f" — 마커: {', '.join(x[8:] for x in s.reasons if x.startswith('marker'))}" if any(x.startswith('marker') for x in s.reasons) else "")
                          for s in scenes)), encoding="utf-8")
 
-    print(f"scenes {len(scenes)} | rules {len(rules)} | questions {len(asked)} (+{len(later)} deferred)")
+    print(f"scenes {len(scenes)} | rules {len(rules)} | question candidates {len(candidates)}")
     print(f"report: {OUT / 'analysis.md'}")
 
 
