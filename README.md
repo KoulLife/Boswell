@@ -51,7 +51,7 @@ Every task ends up as a **Task Spec**, readable by people and by coding agents a
 
 | Part | What's in it |
 |---|---|
-| **Task spec** | Goal, input → output, steps with video timestamps, rules (each tagged *confirmed by user* or *inferred by AI*), exceptions, open questions |
+| **Task spec** | Goal, input → output, steps with video timestamps, rules (each tagged *confirmed*, *observed*, or *inferred*), exceptions, open questions |
 | **Verification examples** | Real input/output pairs captured from the recordings. Run them as test cases against what you build |
 | **Glossary** | Domain terms explained, so you'll know what a *suspense receipt* is |
 
@@ -80,8 +80,9 @@ Boswell is in the **design phase**. There's nothing to install yet. We're buildi
 
 - [x] Vision and core concepts
 - [x] Recorder design: web-based, nothing to install (video + markers + files)
+- [x] Analysis design: key scenes + file comparison, questions right after recording
 - [ ] Web recorder
-- [ ] Analysis: step extraction, rules, questions back to the user
+- [ ] Analysis: quick pass and full pass
 - [ ] Task spec, verification examples, glossary generation
 - [ ] Developer Q&A grounded in recordings
 - [ ] Self-hosting, model gateway, masking
@@ -93,6 +94,7 @@ Boswell is in the **design phase**. There's nothing to install yet. We're buildi
 | Vision | [docs/en/00-vision.md](docs/en/00-vision.md) | [docs/ko/00-vision.md](docs/ko/00-vision.md) |
 | Core concepts | [docs/en/01-concepts.md](docs/en/01-concepts.md) | [docs/ko/01-concepts.md](docs/ko/01-concepts.md) |
 | Recorder | [docs/en/02-recorder.md](docs/en/02-recorder.md) | [docs/ko/02-recorder.md](docs/ko/02-recorder.md) |
+| Analysis & questions | [docs/en/03-analysis.md](docs/en/03-analysis.md) | [docs/ko/03-analysis.md](docs/ko/03-analysis.md) |
 
 ## Contributing
 

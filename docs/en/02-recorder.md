@@ -74,12 +74,13 @@ Only for the first recording. When re-recording the same task, pick the existing
 - **Ask for the output files.** "Please upload the result file. It's needed to verify that what gets built is correct." Some work doesn't produce a file, so this step can be skipped.
 - Input files downloaded during recording can be attached here.
 - Show the **step list** the AI organized. The user can rename, merge, or remove steps.
+- Then the AI asks about **only what it truly doesn't know**, each with a picture. The user answers on the spot.
 
 ### ⑤ AI analysis
 
-- The AI does not analyze every moment of the video. To keep costs down, it picks **moments when the screen changes significantly** and analyzes those.
+- The **quick pass** starts the moment the output files are attached, and the **full pass** follows once the questions are done.
 - Steps are kept coarse, **at the level a person would use to explain the work**. Noise such as going back or typos disappears inside the coarse steps.
-- Anything unclear goes to the business user as a question.
+- See [Analysis and Questions](03-analysis.md) for details.
 
 ## Sensitive information
 
