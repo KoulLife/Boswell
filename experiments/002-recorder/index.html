@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boswell 녹화</title>
+<style>
+  :root { --ink:#1d2433; --muted:#667085; --line:#e4e7ec; --bg:#f7f7f4; --accent:#2f5d50; --warn:#b54708; --red:#c0362c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Pretendard", "Malgun Gothic", system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .steps { display:flex; gap:6px; margin-bottom: 20px; font-size: 13px; color: var(--muted); }
+  .steps span { padding: 4px 10px; border-radius: 99px; background: #eceee8; }
+  .steps span.on { background: var(--accent); color: #fff; }
+  section { background:#fff; border:1px solid var(--line); border-radius: 12px; padding: 24px; margin-bottom: 16px; }
+  section[hidden] { display:none; }
+  h2 { font-size: 17px; margin: 0 0 16px; }
+  label { display:block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
+  input[type=text] { width:100%; padding: 10px 12px; border:1px solid var(--line); border-radius: 8px; font: inherit; }
+  .check { display:flex; gap:8px; align-items:flex-start; margin: 8px 0; color: var(--ink); font-size: 14px; }
+  .check input { margin-top: 3px; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; background: #eceee8; color: var(--ink); }
+  button.primary { background: var(--accent); color: #fff; }
+  button.stop { background: var(--red); color:#fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display:flex; gap: 8px; align-items:center; flex-wrap: wrap; margin-top: 18px; }
+  .files { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .note { font-size: 13px; color: var(--muted); }
+  .warn { color: var(--warn); font-size: 14px; }
+  .rec { display:flex; align-items:center; gap:10px; font-size: 28px; font-variant-numeric: tabular-nums; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--red); animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  table { width:100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  td, th { text-align:left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  pre { white-space: pre-wrap; font-family: inherit; font-size: 14px; line-height: 1.6; background: #fafaf8; border:1px solid var(--line); border-radius: 8px; padding: 14px; }
+  details pre { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .mk { margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Boswell 녹화</h1>
+  <p class="sub">평소처럼 일하는 모습을 녹화하면, AI가 업무를 정리하고 모르는 것만 묻습니다.</p>
+  <div class="steps" id="steps"><span>① 업무 등록</span><span>② 녹화</span><span>③ 결과 파일</span><span>④ 분석</span></div>
+
+  <!-- ① 업무 등록 -->
+  <section id="s1">
+    <h2>① 어떤 업무인가요?</h2>
+    <label for="name">업무명</label>
+    <input type="text" id="name" placeholder="예) 자금일보 - 은행 거래내역 정리">
+    <label for="goal">목적</label>
+    <input type="text" id="goal" placeholder="예) 매일 오전 경영진에게 자금 현황 보고">
+    <label for="output">결과물</label>
+    <input type="text" id="output" placeholder="예) 자금일보 엑셀의 계좌별 입출금 행">
+
+    <label>입력 파일 (선택) · 업무에 들어가는 파일. 원본은 그대로 두고 사본이 저장됩니다</label>
+    <input type="file" id="inputFiles" multiple>
+    <div class="files" id="inputList"></div>
+
+    <label>녹화 전 확인</label>
+    <div class="check"><input type="checkbox" class="pre" id="c1"><label for="c1" style="margin:0;color:inherit">메신저, 메일 알림을 껐어요</label></div>
+    <div class="check"><input type="checkbox" class="pre" id="c2"><label for="c2" style="margin:0;color:inherit">업무와 관련 없는 창(터미널, 메신저, 개인 문서)을 닫았어요. 화면이 그대로 AI로 갈 수 있어요</label></div>
+    <div class="check"><input type="checkbox" class="pre" id="c3"><label for="c3" style="margin:0;color:inherit">결과는 입력 파일 위에 덮어쓰지 않고 새 파일로 저장할게요</label></div>
+
+    <div class="row">
+      <button class="primary" id="startBtn" disabled>화면 선택하고 녹화 시작</button>
+      <span class="note">공유 창에서 <b>전체 화면</b>을 골라 주세요</span>
+    </div>
+    <p class="warn" id="startWarn"></p>
+  </section>
+
+  <!-- ② 녹화 중 -->
+  <section id="s2" hidden>
+    <h2>② 녹화 중</h2>
+    <div class="rec"><span class="dot"></span><span id="timer">00:00</span></div>
+    <p class="note">평소처럼 일하세요. 규칙이나 주의할 점이 있으면 마커를 남겨 주세요. 마커 시점은 종류 버튼을 누른 순간입니다.</p>
+    <div class="row">
+      <button class="primary" id="pipBtn">마커 창 열기 (항상 위)</button>
+      <button class="stop" id="stopBtn">녹화 종료</button>
+    </div>
+    <p class="warn" id="pipWarn"></p>
+    <div id="inlineMarker" class="mk"></div>
+  </section>
+
+  <!-- ③ 결과 파일 -->
+  <section id="s3" hidden>
+    <h2>③ 결과 파일을 올려 주세요</h2>
+    <p class="note">이 파일이 있어야 개발 결과물이 맞는지 검증할 수 있어요. 결과가 파일이 아닌 업무면 건너뛰어도 됩니다.</p>
+    <label>결과 파일</label>
+    <input type="file" id="outputFiles" multiple>
+    <div class="files" id="outputList"></div>
+    <label>녹화 중에 내려받은 입력 파일 (선택)</label>
+    <input type="file" id="moreInputFiles" multiple>
+    <div class="files" id="moreInputList"></div>
+
+    <label>남긴 마커</label>
+    <table><thead><tr><th style="width:60px">시점</th><th style="width:60px">종류</th><th>내용</th><th style="width:40px"></th></tr></thead>
+      <tbody id="markerTable"></tbody></table>
+
+    <div class="row">
+      <button class="primary" id="saveBtn">저장</button>
+      <button id="discardBtn">버리기</button>
+      <span class="note" id="saveStatus"></span>
+    </div>
+  </section>
+
+  <!-- ④ 분석 -->
+  <section id="s4" hidden>
+    <h2>④ 저장했어요</h2>
+    <p class="note">폴더: <code id="folder"></code></p>
+    <p class="note">분석을 누르면 핵심 장면 이미지와 파일 비교 결과가 <code>.env</code>에 설정한 모델로 전송됩니다.</p>
+    <div class="row">
+      <button class="primary" id="analyzeBtn">분석</button>
+      <button id="againBtn">새로 녹화</button>
+      <span class="note" id="analyzeStatus"></span>
+    </div>
+    <div id="result" hidden>
+      <h2 style="margin-top:24px">업무 단계</h2>
+      <table><thead><tr><th style="width:30px">#</th><th>단계</th><th style="width:120px">근거 시점</th><th style="width:70px">출처</th></tr></thead>
+        <tbody id="stepTable"></tbody></table>
+      <h2 style="margin-top:24px">녹화 직후 질문</h2>
+      <pre id="questions"></pre>
+      <details><summary class="note">전체 분석 결과</summary><pre id="analysis"></pre></details>
+      <details><summary class="note">실행 기록</summary><pre id="log"></pre></details>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const TYPES = [["rule", "규칙"], ["caution", "주의"], ["ignore", "무시"], ["question", "질문"]];
+const LABEL = Object.fromEntries(TYPES);
+const SOURCE = { confirmed: "확인됨", observed: "관찰됨", inferred: "추론됨" };
+const st = { stream: null, recorder: null, chunks: [], t0: 0, markers: [], pip: null, inputs: [], outputs: [], tick: null, id: null };
+
+const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const elapsed = () => (performance.now() - st.t0) / 1000;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function show(n) {
+  ["s1", "s2", "s3", "s4"].forEach((id, i) => ($(id).hidden = i !== n - 1));
+  [...$("steps").children].forEach((el, i) => el.classList.toggle("on", i === n - 1));
+}
+
+function listFiles(input, target, into) {
+  input.addEventListener("change", () => {
+    into.push(...input.files);
+    target.textContent = into.map((f) => f.name).join(", ");
+    input.value = "";
+  });
+}
+
+// ① 업무 등록
+function canStart() {
+  $("startBtn").disabled = !$("name").value.trim() || ![...document.querySelectorAll(".pre")].every((c) => c.checked);
+}
+document.querySelectorAll(".pre, #name").forEach((el) => el.addEventListener("input", canStart));
+listFiles($("inputFiles"), $("inputList"), st.inputs);
+listFiles($("moreInputFiles"), $("moreInputList"), st.inputs);
+listFiles($("outputFiles"), $("outputList"), st.outputs);
+
+$("startBtn").onclick = async () => {
+  $("startWarn").textContent = "";
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: "monitor", frameRate: 10 }, audio: false,
+      monitorTypeSurfaces: "include", selfBrowserSurface: "exclude", surfaceSwitching: "exclude",
+    });
+  } catch (e) {
+    $("startWarn").textContent = "화면 공유가 취소됐어요.";
+    return;
+  }
+  const track = stream.getVideoTracks()[0];
+  const surface = track.getSettings().displaySurface;
+  if (surface && surface !== "monitor") {
+    stream.getTracks().forEach((t) => t.stop());
+    $("startWarn").textContent = "창이나 탭이 아니라 '전체 화면'을 골라 주세요. 업무는 여러 프로그램을 오가서, 창 하나로는 흐름이 끊겨요.";
+    return;
+  }
+  const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
+  st.stream = stream;
+  st.chunks = [];
+  st.markers = [];
+  st.recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+  st.recorder.ondataavailable = (e) => e.data.size && st.chunks.push(e.data);
+  st.recorder.onstop = afterStop;
+  track.onended = () => stopRecording();  // the browser's own "공유 중지" button
+  st.recorder.start(1000);
+  st.t0 = performance.now();
+  st.tick = setInterval(() => {
+    $("timer").textContent = mmss(elapsed());
+    if (st.pip) st.pip.document.getElementById("timer").textContent = mmss(elapsed());
+  }, 500);
+  window.onbeforeunload = () => "녹화 중이에요.";
+  show(2);
+  buildMarkerPanel(document, $("inlineMarker"), false);
+  if (!("documentPictureInPicture" in window)) {
+    $("pipBtn").hidden = true;
+    $("pipWarn").textContent = "이 브라우저는 항상 위 마커 창을 지원하지 않아요. 이 탭으로 돌아와 마커를 남겨 주세요. (시점이 조금 늦게 찍힐 수 있어요)";
+  }
+};
+
+// ③ 녹화 중: 마커 창. 마커 시점 = 종류 버튼을 누른 순간
+function buildMarkerPanel(doc, root, compact) {
+  root.innerHTML = `
+    ${compact ? `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <b>Boswell 마커</b><span><span class="dot"></span> <span id="timer">00:00</span></span></div>` : ""}
+    <div class="types" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+    <input type="text" class="text" placeholder="종류를 누르고 적은 뒤 Enter" style="width:100%;margin-top:8px;padding:8px;border:1px solid #e4e7ec;border-radius:8px;font:inherit" disabled>
+    <div class="pending" style="font-size:12px;color:#667085;margin-top:4px"></div>
+    <ul class="list" style="padding-left:18px;font-size:13px;margin:8px 0 0"></ul>
+    ${compact ? `<button class="stopBtn" style="margin-top:10px;width:100%;background:#c0362c;color:#fff">녹화 종료</button>` : ""}`;
+  const text = root.querySelector(".text");
+  const pending = root.querySelector(".pending");
+  let current = null;
+  TYPES.forEach(([type, label]) => {
+    const b = doc.createElement("button");
+    b.textContent = label;
+    b.onclick = () => {
+      current = { t: Math.round(elapsed() * 10) / 10, type };
+      text.disabled = false;
+      text.focus();
+      pending.textContent = `${label} · ${mmss(current.t)}에 남김`;
+    };
+    root.querySelector(".types").appendChild(b);
+  });
+  text.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { current = null; text.value = ""; text.disabled = true; pending.textContent = ""; }
+    if (e.key !== "Enter" || !current || !text.value.trim()) return;
+    st.markers.push({ ...current, text: text.value.trim() });
+    current = null;
+    text.value = "";
+    text.disabled = true;
+    pending.textContent = "";
+    renderMarkerLists();
+  });
+  if (compact) root.querySelector(".stopBtn").onclick = () => stopRecording();
+}
+
+function renderMarkerLists() {
+  const docs = [document, st.pip && st.pip.document].filter(Boolean);
+  docs.forEach((d) => d.querySelectorAll(".list").forEach((ul) => {
+    ul.innerHTML = st.markers.map((m) => `<li>${mmss(m.t)} [${LABEL[m.type]}] ${esc(m.text)}</li>`).join("");
+  }));
+}
+
+$("pipBtn").onclick = async () => {
+  try {
+    const pip = await documentPictureInPicture.requestWindow({ width: 340, height: 300 });
+    [...document.styleSheets].forEach((s) => {
+      try { const el = pip.document.createElement("style"); el.textContent = [...s.cssRules].map((r) => r.cssText).join("\n"); pip.document.head.appendChild(el); } catch (e) {}
+    });
+    pip.document.body.style.margin = "12px";
+    pip.document.title = "Boswell 마커";
+    const root = pip.document.createElement("div");
+    pip.document.body.appendChild(root);
+    buildMarkerPanel(pip.document, root, true);
+    st.pip = pip;
+    renderMarkerLists();
+    pip.addEventListener("pagehide", () => (st.pip = null));
+  } catch (e) {
+    $("pipWarn").textContent = "마커 창을 열지 못했어요. 이 탭에서 마커를 남겨 주세요.";
+  }
+};
+
+$("stopBtn").onclick = () => stopRecording();
+
+function stopRecording() {
+  if (!st.recorder || st.recorder.state === "inactive") return;
+  st.recorder.stop();
+  st.stream.getTracks().forEach((t) => t.stop());
+  clearInterval(st.tick);
+  if (st.pip) st.pip.close();
+}
+
+// ④ 녹화 종료: 결과 파일, 마커 확인
+function afterStop() {
+  window.onbeforeunload = null;
+  renderMarkerTable();
+  show(3);
+}
+
+function renderMarkerTable() {
+  $("markerTable").innerHTML = st.markers.length ? st.markers.map((m, i) =>
+    `<tr><td>${mmss(m.t)}</td><td>${LABEL[m.type]}</td><td>${esc(m.text)}</td><td><button data-i="${i}" style="padding:2px 8px">✕</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="note">마커 없음</td></tr>`;
+  $("markerTable").querySelectorAll("button").forEach((b) => (b.onclick = () => { st.markers.splice(+b.dataset.i, 1); renderMarkerTable(); }));
+}
+
+async function upload(path, body) {
+  const r = await fetch(`/api/recordings/${st.id}/file?path=${encodeURIComponent(path)}`, { method: "POST", body });
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+}
+
+$("saveBtn").onclick = async () => {
+  $("saveBtn").disabled = true;
+  const status = (s) => ($("saveStatus").textContent = s);
+  try {
+    status("폴더 만드는 중…");
+    st.id = (await (await fetch("/api/recordings", { method: "POST" })).json()).id;
+    const yaml = ["name", "goal", "output"].map((k) => `${k}: ${JSON.stringify($(k).value.trim())}`).join("\n") + "\n";
+    await upload("task.yaml", new Blob([yaml]));
+    await upload("markers.json", new Blob([JSON.stringify(st.markers, null, 2)]));
+    for (const f of st.inputs) { status(`입력 파일 ${f.name}…`); await upload(`input/${f.name}`, f); }
+    for (const f of st.outputs) { status(`결과 파일 ${f.name}…`); await upload(`output/${f.name}`, f); }
+    status("영상 올리는 중…");
+    await upload("recording.webm", new Blob(st.chunks, { type: "video/webm" }));
+    status("영상 변환 중… (녹화 길이에 따라 1분 넘게 걸릴 수 있어요)");
+    const fin = await (await fetch(`/api/recordings/${st.id}/finish`, { method: "POST" })).json();
+    if (fin.video !== "ok") throw new Error(fin.video);
+    $("folder").textContent = fin.folder;
+    show(4);
+  } catch (e) {
+    status("저장 실패: " + e.message);
+    $("saveBtn").disabled = false;
+  }
+};
+
+$("discardBtn").onclick = () => { if (confirmDiscard()) location.reload(); };
+function confirmDiscard() { return st.chunks.length === 0 || window.confirm("녹화를 버릴까요?"); }
+
+$("analyzeBtn").onclick = async () => {
+  $("analyzeBtn").disabled = true;
+  $("analyzeStatus").textContent = "분석 중… 장면 뽑기, 파일 비교, 모델 호출, 검증, 질문 순서로 진행돼요 (1~3분)";
+  const r = await (await fetch(`/api/recordings/${st.id}/analyze`, { method: "POST" })).json();
+  $("analyzeBtn").disabled = false;
+  $("result").hidden = false;
+  $("log").textContent = r.log;
+  if (!r.ok) { $("analyzeStatus").textContent = "분석 실패: 실행 기록을 보세요"; return; }
+  $("analyzeStatus").textContent = "";
+  $("stepTable").innerHTML = (r.steps || []).map((s) =>
+    `<tr><td>${s.n}</td><td>${esc(s.step)}</td><td>${(s.evidence || []).join(", ")}</td><td>${SOURCE[s.source] || ""}</td></tr>`).join("");
+  $("questions").textContent = r.questions;
+  $("analysis").textContent = r.analysis;
+};
+
+$("againBtn").onclick = () => location.reload();
+show(1);
+</script>
+</body>
+</html>
