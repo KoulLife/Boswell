@@ -1,0 +1,18 @@
+# Experiment 001: analysis spike
+
+Throwaway code. It answers one question: from a screen recording plus its input and output files, can we get the steps, the rules, and the right questions?
+
+All data is fake: the bank, companies, people, and amounts are made up.
+
+```bash
+python make_fixture.py   # fake bank files + a 13-minute fake screen recording (needs Chrome/Edge, ffmpeg)
+python analyze.py        # key scenes, file comparison, rules, questions -> out/analysis.md
+python vision.py         # vision stage on a real model -> out/llm/response.json (needs .env, see .env.example)
+```
+
+- `config.yaml`: task registration, scene detection, question cap
+- `fixture/ground_truth.json`: the rules used to build the data (answer key; `analyze.py` never reads it)
+- `out/llm/prompt.md`: the prompt for the vision-model stage
+- `vision_response.json`: that stage done by hand (no API key was available)
+
+Requires Python 3.11+, `pandas`, `openpyxl`, `opencv-python`, `pyyaml`, `pillow`.
