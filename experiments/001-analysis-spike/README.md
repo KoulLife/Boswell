@@ -6,7 +6,9 @@ All data is fake: the bank, companies, people, and amounts are made up.
 
 ```bash
 python make_fixture.py   # fake bank files + a 13-minute fake screen recording (needs Chrome/Edge, ffmpeg)
-python analyze.py        # key scenes, file comparison, rules, questions -> out/analysis.md
+python make_fixture_expense.py  # a second, different task: corporate-card expense settlement -> fixture_expense/
+python analyze.py        # key scenes, file comparison, rules, questions -> out/<fixture>/analysis.md
+                         # every script works on ./fixture; set FIXTURE=fixture_expense for the other task
 python vision.py         # vision stage on a real model -> out/llm/response.json (needs .env, see .env.example)
                          # then checks the answer against the real scenes (verify.py) and drops what doesn't hold
 python questions.py      # merge file + screen questions, rank by impact, apply the cap -> out/questions.md

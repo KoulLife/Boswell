@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
+from paths import FIX, OUT  # noqa: E402
 TOLERANCE = 2  # seconds
 
 
@@ -69,7 +69,10 @@ class Checker:
         """Return the durations in text that match no real stay time."""
         if not cited:
             return [d for d, _ in durations_in(text)]
-        real = {int(s["dwell"]) for s in cited} | {self.span(cited)}
+        # any run of back-to-back cited scenes: a step often spans a screen split by a marker
+        order = sorted(cited, key=lambda s: s["t"])
+        real = {self.span(order[i:j]) for i in range(len(order)) for j in range(i + 1, len(order) + 1)}
+        real |= {int(sum(s["dwell"] for s in order[i:j])) for i in range(len(order)) for j in range(i + 1, len(order) + 1)}
         return [d for d, secs in durations_in(text) if not any(abs(secs - r) <= TOLERANCE for r in real)]
 
     def reject(self, section: str, item: dict, why: str):
@@ -98,9 +101,10 @@ class Checker:
                 st = {**st, "evidence": [t for t in ev if self.scene_at(t)]}
                 self.warnings.append({"section": "steps", "n": st.get("n"), "why": f"없는 근거 시점 제거: {bad_ts}"})
             if wrong := self.durations_ok(st.get("step", ""), cited):
-                self.reject("steps", st, f"시간이 실제와 다름: {wrong} (실제 머문 시간 "
-                                         f"{', '.join(f'{int(s['dwell']) // 60}분 {int(s['dwell']) % 60}초' for s in cited)})")
-                continue
+                # the step can still be right; only the time claim is dropped
+                st = {**st, "duration_unverified": wrong}
+                self.warnings.append({"section": "steps", "n": st.get("n"), "why": f"시간이 실제와 다름, 시간 주장만 버림: {wrong} (실제 머문 시간 "
+                                      f"{', '.join(f'{int(s['dwell']) // 60}분 {int(s['dwell']) % 60}초' for s in cited)})"})
             step_scenes |= {s["t"] for s in cited}
             out["steps"].append(st)
 

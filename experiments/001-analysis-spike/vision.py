@@ -24,7 +24,7 @@ from openai import OpenAI
 from verify import summary, verify
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
+from paths import FIX, OUT  # noqa: E402
 load_dotenv(HERE.parents[1] / ".env")
 
 

@@ -35,9 +35,18 @@ def test_made_up_timestamp_is_rejected():
     assert len(v["rejected"]) == 3
 
 
-def test_wrong_duration_is_rejected():
+def test_wrong_duration_keeps_the_step_but_flags_the_time():
     v = run({"steps": [{"n": 1, "step": "구분을 입력한다 (9분 10초)", "evidence": ["04:30"]}]})
-    assert not v["kept"]["steps"] and "시간이 실제와 다름" in v["rejected"][0]["why"]
+    st = v["kept"]["steps"][0]
+    assert st["duration_unverified"] == ["9분 10초"] and not v["rejected"]
+    assert "시간이 실제와 다름" in v["warnings"][0]["why"]
+
+
+def test_duration_over_back_to_back_scenes_is_accepted():
+    # a screen split by a marker: 5s + 1m55s = 2m, as in the expense run
+    scenes = [{"t": 345.0, "dwell": 5.0}, {"t": 350.0, "dwell": 115.0}, {"t": 465.0, "dwell": 60.0}]
+    v = verify({"steps": [{"n": 1, "step": "한도를 적용한다. 약 2분 걸린다.", "evidence": ["05:45", "05:50", "07:45"]}]}, scenes)
+    assert "duration_unverified" not in v["kept"]["steps"][0] and not v["warnings"]
 
 
 def test_partly_wrong_evidence_is_trimmed_not_dropped():

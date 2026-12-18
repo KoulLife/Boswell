@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "out"
+from paths import FIX, OUT  # noqa: E402
 ALWAYS = ["모르겠어요 / 다른 사람 확인 필요", "직접 입력"]
 IMPACT_LABEL = {"scope": "범위·주기", "data_rule": "데이터 규칙", "exception": "예외 처리",
                 "output_delivery": "결과 전달", "input_source": "입력 출처", "other": "기타"}
