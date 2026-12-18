@@ -41,8 +41,8 @@ Boswell fixes the handoff rather than the code.
   <img src="assets/how-it-works.svg" alt="How Boswell works: record, interpret, build and verify" width="100%">
 </p>
 
-1. **Record.** The business user registers a task (name, goal, output) and records themselves doing it. Typed **markers** capture the rules as they go: *rule*, *caution*, *ignore*, *question*.
-2. **Interpret.** Boswell separates the meaningful steps from the noise (back buttons, typos, detours). Each recording counts as one case, and differences between cases become branches. Anything ambiguous turns into a question for the expert.
+1. **Record.** The business user registers a task (name, goal, output) and records their screen while doing it, right in the browser with nothing to install. Typed **markers** capture the rules as they go: *rule*, *caution*, *ignore*, *question*. The input and output files get attached at the end.
+2. **Interpret.** Boswell turns the video into plain-language steps, like *"download yesterday's transactions from the bank"*, not individual clicks. Each recording counts as one case, and differences between cases become branches. Anything ambiguous turns into a question for the expert.
 3. **Build & verify.** Developers get a spec they can read, query, and test against.
 
 ## What you get
@@ -64,6 +64,7 @@ The spec works as the spec in spec-driven development: **recording → spec → 
 - **Every answer has evidence.** It points to a timestamp, a marker, or an answer.
 - **People outrank guesses.** What the expert wrote beats what the AI inferred.
 - **When unsure, ask.** Gaps stay as questions instead of being filled with guesses.
+- **Understanding, not replay.** Boswell isn't RPA. It captures the flow, the meaning, and input → output, not clicks.
 
 ## Your data stays yours
 
@@ -78,7 +79,8 @@ Work screens are full of account numbers, balances, and customer names. Boswell 
 Boswell is in the **design phase**. There's nothing to install yet. We're building it spec-first, in public.
 
 - [x] Vision and core concepts
-- [ ] Recorder: desktop app vs. browser extension *(deciding now)*
+- [x] Recorder design: web-based, nothing to install (video + markers + files)
+- [ ] Web recorder
 - [ ] Analysis: step extraction, rules, questions back to the user
 - [ ] Task spec, verification examples, glossary generation
 - [ ] Developer Q&A grounded in recordings
@@ -90,6 +92,7 @@ Boswell is in the **design phase**. There's nothing to install yet. We're buildi
 |---|---|---|
 | Vision | [docs/en/00-vision.md](docs/en/00-vision.md) | [docs/ko/00-vision.md](docs/ko/00-vision.md) |
 | Core concepts | [docs/en/01-concepts.md](docs/en/01-concepts.md) | [docs/ko/01-concepts.md](docs/ko/01-concepts.md) |
+| Recorder | [docs/en/02-recorder.md](docs/en/02-recorder.md) | [docs/ko/02-recorder.md](docs/ko/02-recorder.md) |
 
 ## Contributing
 

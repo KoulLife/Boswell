@@ -34,7 +34,7 @@ So developers keep wondering "what exactly am I supposed to do?", and automation
 Business user                 Boswell (AI)                    Developer
     │                              │                              │
     ├─ Register task (name·goal·output) ▶                         │
-    ├─ Screen recording + text markers ▶                          │
+    ├─ Screen recording + markers + files ▶                       │
     │                              ├─ Analyze steps, screens, data, decision points
     │◀── Ask about unclear parts ───┤                              │
     ├─ Answer ────────────────────▶│                              │
@@ -62,6 +62,7 @@ The task spec works as the spec in SDD (spec-driven development), so it can be h
 4. **What people say outranks what the AI guesses.** Rules written by the business user are labeled "Confirmed by user" and weigh more.
 5. **When unsure, ask.** The AI doesn't fill gaps with guesses. It leaves them as questions.
 6. **Users control their data.** Self-hosting, model choice, and masking are supported from the start.
+7. **Understanding, not replay.** Boswell is not an RPA tool that copies clicks. It records the flow, the meaning, and input → output.
 
 ## Security and deployment
 
@@ -74,7 +75,7 @@ Work screens show sensitive information as-is: account numbers, balances, busine
 ## Scope
 
 **First version**
-- Task registration, screen recording, text markers during recording
+- Task registration, web-based screen recording with nothing to install, text markers during recording, input/output file attachments ([Recorder](02-recorder.md))
 - AI analysis, and questions sent back to the business user
 - Generation of the task spec, verification examples, and glossary
 - A chat where developers ask questions about the spec
@@ -82,6 +83,7 @@ Work screens show sensitive information as-is: account numbers, balances, busine
 **Not for now**
 - Voice recording and spoken narration (add later if needed)
 - Automation code generation (understanding comes first; revisit once specs are accurate)
+- A desktop recording app, click- and keystroke-level recording (not needed for understanding)
 
 ## Decision log
 
@@ -92,11 +94,9 @@ Work screens show sensitive information as-is: account numbers, balances, busine
 | 2026-12-18 | No voice at first | Less burden and complexity. Add later if needed |
 | 2026-12-18 | Rules during recording are captured as text markers | Without voice, the "why" comes from markers and follow-up questions |
 | 2026-12-18 | Support self-hosting, model choice (LiteLLM, etc.), optional masking | Work screens contain sensitive information |
+| 2026-12-18 | Recording = video + markers + input/output files, web recorder only | The goal is understanding, not replay. Details in [Recorder](02-recorder.md) |
 
 ## Open questions
 
-- What form does the recorder take? (desktop app, browser extension, or both)
-- Do we record only video, or also events such as clicks and key presses?
-- Does recording pause while a marker is being typed?
 - How does the AI reach the business user with questions? (Boswell UI, messenger notifications, etc.)
 - What file format is the task spec? (Markdown + structured data, etc.)
