@@ -63,8 +63,14 @@ def pick(file_qs: list[dict], screen_qs: list[dict], cap: int, weights: dict):
     for q in unique:
         q["score"], q["why"] = score(q, weights)
         q["options"] = [o for o in q.get("options", []) if o not in ALWAYS] + ALWAYS
+    # a screen question on the same topic as a file question: the file one has real rows behind it
+    file_kinds = {q.get("impact") for q in unique if q["from"] == "file"} - {"data_rule", None}
+    covered = [q for q in unique if q["from"] == "screen" and q.get("impact") in file_kinds]
+    for q in covered:
+        q["why"] += ", 파일 비교 질문과 같은 주제"
+    unique = [q for q in unique if q not in covered]
     unique.sort(key=lambda q: -q["score"])
-    return unique[:cap], unique[cap:]
+    return unique[:cap], unique[cap:] + covered
 
 
 def main():
@@ -87,7 +93,7 @@ def main():
         md += [f"**Q{i}.** {q['text']}", "", f"_{where} · {q['why']} · 점수 {q['score']:.0f}_", ""]
         md += [f"- ○ {o}" for o in q["options"]] + [""]
     if deferred:
-        md += ["## 미룬 질문 (상한 초과, 명세에 '추론됨'으로 남음)", ""]
+        md += ["## 미룬 질문 (상한 초과 또는 같은 주제, 명세에 '추론됨'으로 남음)", ""]
         md += [f"- {q['text']} _({q['why']} · 점수 {q['score']:.0f})_" for q in deferred]
     (OUT / "questions.md").write_text("\n".join(md), encoding="utf-8")
 

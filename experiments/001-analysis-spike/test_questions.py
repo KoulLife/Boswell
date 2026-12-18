@@ -44,6 +44,16 @@ def test_duplicates_dropped_and_always_options_added_once():
     assert len(asked) == 1 and asked[0]["options"] == ["x"] + ALWAYS
 
 
+def test_screen_question_on_a_file_question_topic_is_deferred():
+    file_q = {"rule": "R1", "impact": "input_source", "rows": 4, "out_rows": 35, "text": "where did the 4 rows come from?", "options": []}
+    screen = [{"at": "00:05", "text": "where does the input usually come from?", "impact": "input_source"},
+              {"at": "00:10", "text": "who gets the file?", "impact": "output_delivery"},
+              {"at": "00:20", "text": "where is it kept?", "impact": "output_delivery"}]
+    asked, deferred = pick([file_q], screen, 5, W)
+    assert [q["text"] for q in deferred] == ["where does the input usually come from?"]
+    assert len(asked) == 3  # two screen questions of the same kind stay: no file question covers them
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
