@@ -93,7 +93,7 @@ def main():
         md += [f"**Q{i}.** {q['text']}", "", f"_{where} · {q['why']} · 점수 {q['score']:.0f}_", ""]
         md += [f"- ○ {o}" for o in q["options"]] + [""]
     if deferred:
-        md += ["## 미룬 질문 (상한 초과, 명세에 '추론됨'으로 남음)", ""]
+        md += ["## 미룬 질문 (상한 초과 또는 같은 주제, 명세에 '추론됨'으로 남음)", ""]
         md += [f"- {q['text']} _({q['why']} · 점수 {q['score']:.0f})_" for q in deferred]
     (OUT / "questions.md").write_text("\n".join(md), encoding="utf-8")
 
