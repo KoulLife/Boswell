@@ -47,7 +47,9 @@ Scenes are picked by three criteria:
 
 1. **When the screen changes**: not only switching windows or pages, but also **local changes**. The screen is split into small blocks and the **block that changed most** is used, not the average over the whole screen. A whole-screen average misses a filter menu opening or one column being filled in.
 2. **When a marker was left**: a moment the user flagged as important
-3. **The end of a long stay**: small changes add up while a screen stays put for a long time (2 minutes by default), so **the end state is taken too**. Frames right at a cut can mix two screens, so the frame 1 second before the change is used.
+3. **The end of a stay**: small changes add up while a screen stays put for a long time (2 minutes by default), so **the end state is taken too**. For stays over 10 seconds, the start and end are compared, and the end state is kept if small changes have added up. Typing into cells on a large screen is too small to count as a scene change. Frames right at a cut can mix two screens, so the frame 1 second before the change is used.
+
+When the screen changes several times within a second (window animations), only the last, settled scene is kept. The video is read at 2 frames a second. Real recordings are 30 fps at 4K, and keeping every frame at full size runs out of memory.
 
 Each scene records **how long the user stayed on it**. Long stays usually mean slow manual work, which points to where automation pays off most. (Experiment: entering transaction categories took 5:19 of a 13-minute recording.)
 
@@ -91,6 +93,7 @@ Patterns file comparison finds (confirmed in experiments):
 | **Leftover category** | deposits matching nothing above → Unidentified (the rule is asked) |
 | **Lookup in another file** | account code looked up from the code table by expense type |
 | **Cap or transform** | meals: min(amount, 30,000); everything else as is |
+| **Appended rows** | existing rows kept as is, 4 new expenses added below (where they came from is asked) |
 | **Summary** | count per employee, sums per account |
 | **Formula** | closing balance = opening balance + deposits - withdrawals |
 
@@ -183,7 +186,8 @@ The number of questions asked at once is capped, and the cap can be changed in t
 
 1. **Same-shape questions are merged.** "Is there a fixed list for sales deposits?" and "...for vendor payments?" become one question.
 2. **Scored by impact.** Scope and schedule > exceptions > data rules > delivery > input source. Data rules get extra points by **the share of result rows they affect**.
-3. **Ask up to the cap.** The rest stay in the spec as Inferred.
+3. **A screen question on the same topic as a file question is deferred.** The file question has real rows behind it, so it is more specific. Data-rule questions are not merged with each other, and neither are screen questions: the same kind can still ask different things.
+4. **Ask up to the cap.** The rest stay in the spec as Inferred.
 
 The scoring weights can also be changed in the config file. Every organization has its own idea of what to ask first.
 
@@ -228,7 +232,8 @@ analysis:
 | **Rules fitted to one task**: breaking on the next | Judge by structure, not number assumptions. Run each new task unchanged first, then fix what breaks in a general way |
 | **Results vary between runs**: 8 steps one time, 9 the next | Code decides where determinism matters, like question order. The user reviews the step list right after recording |
 | **The "why" isn't on screen** | Don't try to solve it with analysis. Ask. Question quality is service quality |
-| **Misreading the screen**: small text, dense tables | Trust files over video for numbers |
+| **Misreading the screen**: small text, dense tables | Trust files over video for text and numbers. In a real recording the model read "subway" as "dentist"; file comparison had it right |
+| **Unrelated screens reach the model** | Ask users to close unrelated windows before recording. Consider letting the user review and remove scenes before they are sent ([Recorder](02-recorder.md)) |
 | **Question fatigue** | Only true unknowns, a cap, suggested answers |
 
 ## Decision log
@@ -247,6 +252,9 @@ analysis:
 | 2026-12-18 | On a wrong duration, keep the step and drop only the time claim | A correct step was once thrown out over one duration (experiment) |
 | 2026-12-18 | Code sets question order by impact; the weights live in the config file | The model calls almost every question blocking. The order must not shift between runs |
 | 2026-12-18 | File comparison judges by structure; unknown patterns become questions | Assumptions fitted to the daily cash report broke in five places on expense settlement (experiment) |
+| 2026-12-18 | Read video at 2 frames a second; re-read full frames only for picked scenes | A real recording (30 fps, 4K) can't keep every frame in memory (real recording) |
+| 2026-12-18 | Several changes within a second keep only the last scene; stays over 10 s keep their end state if changes added up | A window animation was picked twice, and 35 seconds of typing into cells were invisible (real recording) |
+| 2026-12-18 | Defer a screen question on the same topic as a file question | The same thing was asked twice (real recording) |
 
 ## What the experiments showed
 
@@ -264,11 +272,21 @@ What we learned:
 - **File comparison meets new patterns with every task.** That is why passing unknown patterns on as questions matters.
 - **Limit**: both tasks are fake data built knowing the answers, so they are cleaner than real work. They must be checked against real (masked) work.
 
+### First real recording
+
+A person recorded it by hand with the Windows Snipping Tool: 44 seconds at 4K, adding 4 new expenses to a fake card statement and saving it.
+
+- **The task was understood.** 3 steps (review → enter → save) and 3 questions (schedule, where the result is kept, where the new expenses came from), with realistic suggested answers.
+- **Five problems fake data never showed**: appended rows weren't understood, memory ran out, a window animation was picked twice, typing into cells was invisible, and the same topic was asked twice. All were fixed in a general way, and the two fake tasks gave the same results as before.
+- **Not fixed**: the model misreading text (handled by trusting files), and an unrelated window (this conversation) being captured at the start and sent to the model.
+- The model call took 153 seconds for 5 images, against about 30 seconds for 16 before. The cause is not known yet.
+
 ## Open questions
 
 - What's the target time and default timeout for the quick pass? (Experiment: about 30 s per model call for 15–16 scenes)
 - Do the file comparison patterns hold on real work data? How do we grow the set of common patterns?
 - Should unknown transform patterns go to the model, or only become questions?
+- For scenes with a lot of typing in a short time, is the end state enough?
 - How are non-Excel/CSV files (PDF, images) compared?
 - How is work that doesn't produce a file verified?
 - Through which channel do developers' later questions reach the business user?

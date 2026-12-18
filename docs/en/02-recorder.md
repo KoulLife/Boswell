@@ -84,7 +84,8 @@ Only for the first recording. When re-recording the same task, pick the existing
 
 ## Sensitive information
 
-- Because the whole screen is recorded, unrelated information (messengers, notifications) can get captured. Users are asked to turn off notifications before recording.
+- Because the whole screen is recorded, unrelated information (messengers, notifications, other windows) can get captured. Users are asked to **turn off notifications and close unrelated windows** before recording. In the first real recording, a window left open at the start was captured and sent to the model.
+- Recording a single window is not used. Work moves between a bank site, Excel, and an ERP, so one window would break the flow.
 - Videos and files are stored where the user chooses (a self-hosted server).
 - Users can choose whether to mask data before it's sent to the AI.
 
@@ -104,3 +105,4 @@ Only for the first recording. When re-recording the same task, pick the existing
 - Is a pause button needed? (lunch, phone calls, etc.)
 - What video quality (resolution, frames per second) is enough for analysis?
 - How long are videos and files kept?
+- Should the user be able to review the picked scenes and remove some before they go to the AI?
